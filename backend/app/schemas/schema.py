@@ -73,3 +73,25 @@ class SchemaResponse(BaseModel):
     data: dict[str, Any]
     created_at: datetime
     updated_at: datetime
+
+
+class SchemaValidateRequest(BaseModel):
+    """Данные схемы для проверки без сохранения в базе."""
+
+    nodes: list[Any]
+    edges: list[Any]
+
+
+class ValidationErrorItem(BaseModel):
+    """Одна найденная ошибка построения схемы."""
+
+    code: str
+    message: str
+    element_id: Optional[str] = None
+
+
+class SchemaValidateResponse(BaseModel):
+    """Результат проверки: схема корректна или список ошибок."""
+
+    valid: bool
+    errors: list[ValidationErrorItem]

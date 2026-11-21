@@ -9,7 +9,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import CurrentUser
 from app.database import get_db
 from app.models.schema import Schema
-from app.schemas.schema import SchemaCreate, SchemaResponse, SchemaUpdate
+from app.schemas.schema import (
+    SchemaCreate,
+    SchemaResponse,
+    SchemaUpdate,
+    SchemaValidateRequest,
+    SchemaValidateResponse,
+)
+from app.services.validator import validate_schema
 
 router = APIRouter(prefix="/schemas", tags=["schemas"])
 
@@ -70,6 +77,21 @@ async def create_schema(
     await db.commit()
     await db.refresh(schema)
     return schema
+
+
+@router.post("/validate", response_model=SchemaValidateResponse)
+async def validate_schema_endpoint(
+    payload: SchemaValidateRequest,
+    user: CurrentUser,
+) -> SchemaValidateResponse:
+    """Проверяет схему по ГОСТ 19.701-90, ничего не сохраняя.
+
+    Принимает ту же структуру, что хранится в поле data:
+    ``{"nodes": [...], "edges": [...]}``. Схема при проверке
+    не обязана быть сохранённой — удобно для редактора.
+    """
+    errors = validate_schema(payload.nodes, payload.edges)
+    return SchemaValidateResponse(valid=not errors, errors=errors)
 
 
 @router.get("/{schema_id}", response_model=SchemaResponse)
