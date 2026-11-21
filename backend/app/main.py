@@ -1,0 +1,35 @@
+"""Точка входа FastAPI-приложения."""
+
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+from app.core.config import settings
+from app.database import init_db
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """Действия при старте и остановке приложения."""
+    # При старте создаём таблицы, если их ещё нет. Для больших проектов
+    # обычно переходят на миграции (Alembic), здесь этого достаточно.
+    await init_db()
+    yield
+
+
+app = FastAPI(title="SchemeAlgoCheck", lifespan=lifespan)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[settings.FRONTEND_ORIGIN],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+@app.get("/health")
+async def health() -> dict[str, str]:
+    """Простая проверка, что сервер жив."""
+    return {"status": "ok"}

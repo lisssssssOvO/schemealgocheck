@@ -1,0 +1,48 @@
+"""Настройки приложения, загружаемые из переменных окружения и файла .env."""
+
+from pydantic import ValidationError
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    """Конфигурация приложения.
+
+    Значения берутся из переменных окружения и файла ``.env``.
+    Секретов в значениях по умолчанию нет намеренно: если обязательная
+    переменная не задана, приложение не запустится.
+    """
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    # Обязательная переменная: строка подключения к PostgreSQL.
+    # Значения по умолчанию нет, чтобы пароль не хранился в коде.
+    DATABASE_URL: str
+
+    # Параметры JWT. Секрет обязательно задаётся в .env.
+    JWT_SECRET: str = "change-me-in-env"
+    JWT_ALGORITHM: str = "HS256"
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = 60
+
+    # Адрес фронтенда для CORS.
+    FRONTEND_ORIGIN: str = "http://localhost:5173"
+
+
+try:
+    # Единый экземпляр настроек на всё приложение.
+    settings = Settings()
+except ValidationError as exc:
+    missing = [
+        str(error["loc"][0]) for error in exc.errors() if error["type"] == "missing"
+    ]
+    if not missing:
+        raise
+    raise RuntimeError(
+        "Не заданы обязательные переменные окружения: "
+        + ", ".join(missing)
+        + ".\nСоздайте файл backend/.env на основе backend/.env.example "
+        "и укажите в нём эти переменные."
+    ) from None
