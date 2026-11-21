@@ -33,6 +33,10 @@ class Settings(BaseSettings):
     # Адрес фронтенда для CORS.
     FRONTEND_ORIGIN: str = "http://localhost:5173"
 
+    # Порт, на котором запускается бэкенд при `python -m app.main`.
+    # Совпадает с target прокси в frontend/vite.config.js.
+    BACKEND_PORT: int = 8001
+
 
 try:
     # Единый экземпляр настроек на всё приложение.

@@ -37,3 +37,17 @@ app.add_middleware(
 async def health() -> dict[str, str]:
     """Простая проверка, что сервер жив."""
     return {"status": "ok"}
+
+
+if __name__ == "__main__":
+    # Запуск без uvicorn в командной строке: `python -m app.main`.
+    # Порт берётся из настроек (BACKEND_PORT), чтобы совпадать
+    # с прокси фронтенда.
+    import uvicorn
+
+    uvicorn.run(
+        "app.main:app",
+        host="0.0.0.0",
+        port=settings.BACKEND_PORT,
+        reload=True,
+    )
