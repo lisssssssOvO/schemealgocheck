@@ -5,6 +5,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.api import auth
 from app.core.config import settings
 from app.database import init_db
 
@@ -19,6 +20,8 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="SchemeAlgoCheck", lifespan=lifespan)
+
+app.include_router(auth.router)
 
 app.add_middleware(
     CORSMiddleware,

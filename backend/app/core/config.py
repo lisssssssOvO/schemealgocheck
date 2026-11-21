@@ -22,8 +22,11 @@ class Settings(BaseSettings):
     # Значения по умолчанию нет, чтобы пароль не хранился в коде.
     DATABASE_URL: str
 
-    # Параметры JWT. Секрет обязательно задаётся в .env.
-    JWT_SECRET: str = "change-me-in-env"
+    # Обязательная переменная: секрет для подписи JWT.
+    # Значения по умолчанию нет, чтобы приложение не запустилось
+    # с общеизвестным ключом и токены нельзя было подделать.
+    JWT_SECRET: str
+
     JWT_ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60
 
