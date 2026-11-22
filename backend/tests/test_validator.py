@@ -20,6 +20,184 @@ def codes(errors: list[dict]) -> set[str]:
     return {error["code"] for error in errors}
 
 
+def junction(node_id: str) -> dict:
+    """Маркер-развилка на линии.
+
+    Так его присылает холст: type='junction' и nodeType в data.
+    Валидатор должен считать маркер прозрачным для потока.
+    """
+    return {
+        "id": node_id,
+        "type": "junction",
+        "data": {"nodeType": "junction"},
+    }
+
+
+def test_branch_through_junction_is_reachable() -> None:
+    """Разветвление через маркер: A -> marker -> B, marker -> C.
+
+    Все узлы должны быть достижимы из start: маркер пропускает путь
+    насквозь, а не разрывает его.
+    """
+    nodes = [
+        node("start", "start"),
+        node("a", "process"),
+        junction("m1"),
+        node("b", "process"),
+        node("end1", "end"),
+        node("end2", "end"),
+    ]
+    edges = [
+        edge("e1", "start", "a"),
+        edge("e2", "a", "m1"),
+        edge("e3", "m1", "b"),
+        edge("e4", "b", "end1"),
+        edge("e5", "m1", "end2"),
+    ]
+
+    errors = validate_schema(nodes, edges)
+
+    assert errors == [], f"схема с маркером должна проходить: {errors}"
+    assert "unreachable_node" not in codes(errors)
+
+
+def test_junction_does_not_add_extra_outgoing() -> None:
+    """У блока перед маркером остаётся ровно один выход (ГОСТ 4.3.1.1).
+
+    Одна линия от символа затем разветвляется, поэтому блок «a»
+    не должен получить два выхода только из-за развилки после маркера.
+    """
+    nodes = [
+        node("start", "start"),
+        node("a", "process"),
+        junction("m1"),
+        node("b", "process"),
+        node("end1", "end"),
+        node("end2", "end"),
+    ]
+    edges = [
+        edge("e1", "start", "a"),
+        edge("e2", "a", "m1"),
+        edge("e3", "m1", "b"),
+        edge("e4", "b", "end1"),
+        edge("e5", "m1", "end2"),
+    ]
+
+    errors = validate_schema(nodes, edges)
+
+    degree_errors = [e for e in errors if e["code"] == "node_degree"]
+    assert not any(e["element_id"] == "a" for e in degree_errors), (
+        "у блока «a» должен остаться один выход: "
+        f"{degree_errors}"
+    )
+
+
+def test_junction_chain_is_transparent() -> None:
+    """Цепочка маркеров A -> m1 -> m2 -> B тоже проходит насквозь."""
+    nodes = [
+        node("start", "start"),
+        node("a", "process"),
+        junction("m1"),
+        junction("m2"),
+        node("b", "process"),
+        node("end1", "end"),
+    ]
+    edges = [
+        edge("e1", "start", "a"),
+        edge("e2", "a", "m1"),
+        edge("e3", "m1", "m2"),
+        edge("e4", "m2", "b"),
+        edge("e5", "b", "end1"),
+    ]
+
+    errors = validate_schema(nodes, edges)
+
+    assert errors == [], f"цепочка маркеров должна проходить: {errors}"
+
+
+def test_junction_does_not_hide_unreachable_node() -> None:
+    """Маркер не должен «подтягивать» недостижимые блоки.
+
+    Если блок не соединён с потоком, ошибка достижимости остаётся.
+    """
+    nodes = [
+        node("start", "start"),
+        node("a", "process"),
+        junction("m1"),
+        node("b", "process"),
+        node("island", "process"),
+        node("end1", "end"),
+        node("end2", "end"),
+    ]
+    edges = [
+        edge("e1", "start", "a"),
+        edge("e2", "a", "m1"),
+        edge("e3", "m1", "end1"),
+        edge("e4", "island", "end2"),
+    ]
+
+    errors = validate_schema(nodes, edges)
+
+    unreachable = {
+        e["element_id"] for e in errors if e["code"] == "unreachable_node"
+    }
+    assert "island" in unreachable, f"остров должен остаться ошибкой: {errors}"
+
+
+def test_cycle_through_junction_is_detected_cleanly() -> None:
+    """Цикл через маркер распознаётся как цикл между блоками.
+
+    Без очистки графа маркер попадал бы внутрь цикла, и проверка
+    «цикл из одного decision» работала бы неверно. С очисткой цикл
+    выглядит как d -> p, то есть имеет тело.
+    """
+    nodes = [
+        node("start", "start"),
+        node("d", "decision"),
+        node("p", "process"),
+        junction("m1"),
+        node("end1", "end"),
+    ]
+    edges = [
+        edge("c1", "start", "d"),
+        edge("c2", "d", "p", "нет"),
+        edge("c3", "p", "m1"),
+        edge("c4", "m1", "d"),
+        edge("c5", "d", "end1", "да"),
+    ]
+
+    errors = validate_schema(nodes, edges)
+
+    assert errors == [], f"цикл через маркер должен быть корректен: {errors}"
+    assert "cycle_without_body" not in codes(errors)
+
+
+def test_junction_loop_without_body_is_detected() -> None:
+    """Цикл decision -> маркер -> decision всё равно остаётся пустым.
+
+    Маркер прозрачен, поэтому такой цикл — это decision на себя,
+    и правило 13 должно его поймать.
+    """
+    nodes = [
+        node("start", "start"),
+        node("d", "decision"),
+        junction("m1"),
+        node("end1", "end"),
+    ]
+    edges = [
+        edge("c1", "start", "d"),
+        edge("c2", "d", "m1", "повтор"),
+        edge("c3", "m1", "d"),
+        edge("c4", "d", "end1", "да"),
+    ]
+
+    errors = validate_schema(nodes, edges)
+
+    assert "cycle_without_body" in codes(errors), (
+        f"цикл decision -> маркер -> decision без тела: {errors}"
+    )
+
+
 def test_valid_schema_has_no_errors() -> None:
     """Корректная схема: начало, процесс, решение с двумя ветвями, два конца."""
     nodes = [
@@ -165,6 +343,65 @@ def test_partially_overlapping_cycles() -> None:
     errors = validate_schema(nodes, edges)
 
     assert "cycles_partial_overlap" in codes(errors), f"коды ошибок: {codes(errors)}"
+
+
+def test_all_data_and_loop_shapes_have_single_in_out() -> None:
+    """Фигуры «Данные» и «Границы цикла» участвуют в потоке
+    как «1 вход, 1 выход» (правило 5)."""
+    new_types = ["data", "io", "loop_start", "loop_end", "predefined", "connector"]
+
+    for node_type in new_types:
+        nodes = [
+            node("start", "start"),
+            node("n1", node_type),
+            node("end1", "end"),
+        ]
+        edges = [
+            edge("e1", "start", "n1"),
+            edge("e2", "n1", "end1"),
+        ]
+
+        errors = validate_schema(nodes, edges)
+
+        assert errors == [], f"тип {node_type} не должен давать ошибок: {errors}"
+
+
+def test_new_shape_without_connection_is_an_error() -> None:
+    """Фигура без связей нарушает правило «1 вход, 1 выход»."""
+    nodes = [
+        node("start", "start"),
+        node("data1", "data"),
+        node("end1", "end"),
+    ]
+    edges = [
+        edge("e1", "start", "end1"),
+    ]
+
+    errors = validate_schema(nodes, edges)
+
+    codes_set = codes(errors)
+    assert "node_degree" in codes_set, f"получено: {codes_set}"
+    degree = [e for e in errors if e["code"] == "node_degree"]
+    assert any(e["element_id"] == "data1" for e in degree), degree
+
+
+def test_comment_is_not_a_flow_block() -> None:
+    """Комментарий — аннотация: он не обязан быть достижим и не
+    проверяется на входы/выходы (примечание в ГОСТ)."""
+    nodes = [
+        node("start", "start"),
+        node("p1", "process"),
+        node("end1", "end"),
+        node("c1", "comment"),
+    ]
+    edges = [
+        edge("e1", "start", "p1"),
+        edge("e2", "p1", "end1"),
+    ]
+
+    errors = validate_schema(nodes, edges)
+
+    assert errors == [], f"комментарий не должен попадать в проверки: {errors}"
 
 
 def test_cycle_with_body_is_valid() -> None:

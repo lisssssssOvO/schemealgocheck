@@ -12,16 +12,101 @@ from collections.abc import Iterable
 from typing import Any
 
 # Типы узлов, у которых ровно один вход и ровно один выход.
-SINGLE_IN_SINGLE_OUT_TYPES = frozenset({"process", "io", "predefined", "connector"})
+# Правило 5 из документа. Кроме основных символов процесса сюда
+# входят «Данные» (раздел 3) и обе части «Границ цикла» (раздел 4):
+# у них тоже линейное участие в потоке.
+SINGLE_IN_SINGLE_OUT_TYPES = frozenset(
+    {
+        "process",
+        "io",
+        "predefined",
+        "connector",
+        "data",
+        "loop_start",
+        "loop_end",
+    }
+)
+
+# Аннотации и служебные узлы: не участвуют в потоке управления,
+# поэтому проверки входов/выходов и достижимости к ним не применяются.
+# По ГОСТ 19.701-90 комментарий не является блоком алгоритма
+# (см. примечание для реализации в docs/gost_19_701_90.md).
+# "junction" — маркер-развилка на линии, чисто служебный элемент
+# холста: он стоит на ребре и не является символом схемы.
+ANNOTATION_TYPES = frozenset({"comment", "junction"})
 
 START = "start"
 END = "end"
 DECISION = "decision"
+JUNCTION = "junction"
 
 # Метки цветов для обхода в глубину.
 WHITE = 0  # узел ещё не посещён
 GRAY = 1  # узел на текущем пути обхода
 BLACK = 2  # узел полностью обработан
+
+
+def _bridge_junctions(
+    valid_edges: list[tuple[str, str, dict[str, Any]]],
+    junction_ids: set[str],
+) -> list[tuple[str, str, dict[str, Any]]]:
+    """Убирает маркеры из графа, соединяя их входы с выходами напрямую.
+
+    Путь ``A -> маркер -> B`` превращается в ``A -> B``. Если из маркера
+    выходит несколько рёбер, вход соединяется с каждым из них — по
+    ГОСТ 4.3.1.1 одна линия от символа затем разветвляется.
+
+    Цепочки маркеров (``маркер -> маркер -> B``) раскрываются полностью,
+    поэтому в результате не остаётся ни одного маркера.
+
+    Исходное ребро сохраняется в третьем элементе кортежа: по нему
+    определяются id и подписи, которые видит пользователь.
+    """
+    children: dict[str, list[tuple[str, dict[str, Any]]]] = {}
+    for source, target, edge in valid_edges:
+        children.setdefault(source, []).append((target, edge))
+
+    def real_targets(marker: str) -> list[tuple[str, dict[str, Any]]]:
+        """Все не-маркерные узлы, достижимые от маркера."""
+        found: list[tuple[str, dict[str, Any]]] = []
+        stack: list[tuple[str, frozenset[str]]] = [(marker, frozenset({marker}))]
+
+        while stack:
+            node, visited = stack.pop()
+            for target, edge in children.get(node, []):
+                if target in junction_ids:
+                    # Защита от зацикливания на самих маркерах.
+                    if target in visited:
+                        continue
+                    stack.append((target, visited | {target}))
+                else:
+                    found.append((target, edge))
+
+        return found
+
+    bridged: list[tuple[str, str, dict[str, Any]]] = []
+    seen_pairs: set[tuple[str, str]] = set()
+
+    for source, target, edge in valid_edges:
+        # Маркер не может быть источником в очищенном графе: его
+        # входящие рёбра уже раскрыты через предшественников.
+        if source in junction_ids:
+            continue
+
+        targets = (
+            real_targets(target)
+            if target in junction_ids
+            else [(target, edge)]
+        )
+
+        for real_target, _original in targets:
+            key = (source, real_target)
+            if key in seen_pairs:
+                continue
+            seen_pairs.add(key)
+            bridged.append((source, real_target, edge))
+
+    return bridged
 
 
 def _error(code: str, message: str, element_id: str | None = None) -> dict[str, Any]:
@@ -284,18 +369,52 @@ def validate_schema(nodes: list, edges: list) -> list[dict]:
 
         valid_edges.append((source, target, edge))
 
-    incoming: dict[str, list[str]] = {node_id: [] for node_id in node_ids}
-    outgoing: dict[str, list[str]] = {node_id: [] for node_id in node_ids}
+    # Исходные рёбра нужны для подсчёта степеней: по ГОСТ 4.3.1.1
+    # у блока один выход — та линия, что идёт в маркер, даже если
+    # из маркера потом расходится несколько ветвей.
+    raw_edges = list(valid_edges)
 
-    for source, target, _ in valid_edges:
-        outgoing[source].append(target)
+    # --- Очистка графа от маркеров-развилок ---------------------------
+    # Маркер стоит на линии и разветвляет поток. Для проверок
+    # достижимости и циклов он прозрачен: путь A -> маркер -> B
+    # считается путём A -> B, а если из маркера выходит несколько
+    # линий — от A идёт столько же путей.
+    junction_ids = {
+        node_id
+        for node_id in node_ids
+        if node_types[node_id] == JUNCTION
+    }
+
+    bridged_edges = (
+        _bridge_junctions(valid_edges, junction_ids)
+        if junction_ids
+        else valid_edges
+    )
+
+    # В проверках участвуют только реальные блоки: маркеры из списка
+    # узлов исключены, их пути уже влиты в рёбра.
+    checked_ids = [node_id for node_id in node_ids if node_id not in junction_ids]
+
+    # Входы считаем по очищенному графу: у блока ровно один вход,
+    # сколько бы ветвей ни расходилось после маркера.
+    incoming: dict[str, list[str]] = {node_id: [] for node_id in checked_ids}
+    for source, target, _ in bridged_edges:
         incoming[target].append(source)
 
-    adjacency = _build_adjacency((source, target) for source, target, _ in valid_edges)
+    # Выходы — по исходным рёбрам (см. комментарий к raw_edges выше).
+    outgoing: dict[str, list[str]] = {node_id: [] for node_id in checked_ids}
+    for source, target, _ in raw_edges:
+        if source in outgoing:
+            outgoing[source].append(target)
+
+    # Граф для достижимости и циклов — только очищенный, без маркеров.
+    adjacency = _build_adjacency(
+        (source, target) for source, target, _ in bridged_edges
+    )
 
     # Обратные дуги ищутся до проверок степеней: они замыкают цикл
     # и не должны считаться «лишним» входом у блока, к которому ведут.
-    cycles, back_edges = _find_cycles(node_ids, adjacency)
+    cycles, back_edges = _find_cycles(checked_ids, adjacency)
 
     # Входящие рёбра без обратных дуг. Именно они проверяются
     # правилами 5 и 6: у блока внутри цикла один «обычный» вход,
@@ -311,12 +430,12 @@ def validate_schema(nodes: list, edges: list) -> list[dict]:
             for source in incoming[node_id]
             if (source, node_id) not in back_edges
         ]
-        for node_id in node_ids
+        for node_id in checked_ids
     }
 
     # --- Проверка 1: ровно один start ---------------------------------
-    starts = [nid for nid in node_ids if node_types[nid] == START]
-    ends = [nid for nid in node_ids if node_types[nid] == END]
+    starts = [nid for nid in checked_ids if node_types[nid] == START]
+    ends = [nid for nid in checked_ids if node_types[nid] == END]
 
     if not starts:
         errors.append(
@@ -361,7 +480,10 @@ def validate_schema(nodes: list, edges: list) -> list[dict]:
 
     # --- Проверка 5: ровно один вход и один выход ---------------------
     # Вход считается без обратных дуг (см. ordinary_incoming выше).
-    for node_id in node_ids:
+    # Проверка распространяется и на символы данных, и на
+    # специфические символы процесса: у них тоже линейное участие
+    # в потоке — один вход, один выход.
+    for node_id in checked_ids:
         if node_types[node_id] not in SINGLE_IN_SINGLE_OUT_TYPES:
             continue
 
@@ -378,7 +500,7 @@ def validate_schema(nodes: list, edges: list) -> list[dict]:
             )
 
     # --- Проверка 6: у decision один вход и минимум два выхода --------
-    for node_id in node_ids:
+    for node_id in checked_ids:
         if node_types[node_id] != DECISION:
             continue
 
@@ -431,8 +553,13 @@ def validate_schema(nodes: list, edges: list) -> list[dict]:
                 )
             )
 
-    for node_id in node_ids:
+    for node_id in checked_ids:
         if node_types[node_id] == START:
+            continue
+        # Аннотации (комментарии) не являются блоками алгоритма
+        # и в потоке управления не участвуют — к ним требования
+        # достижимости не применяются.
+        if node_types[node_id] in ANNOTATION_TYPES:
             continue
         if node_id not in reachable:
             errors.append(
