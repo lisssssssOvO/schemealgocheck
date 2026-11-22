@@ -404,51 +404,166 @@ a:hover {
   background: var(--color-bg);
 }
 
-/* --- Узлы схемы (пока простые рамки, формы по ГОСТ позже) --- */
+/* --- Узлы схемы по ГОСТ 19.701-90 --- */
 
+/* Размер узла: фигура растягивается по этой рамке. */
 .gost-node {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
-  min-width: 140px;
-  min-height: 52px;
-  padding: 10px 16px;
-  border: 1.5px solid #334155;
-  background: #ffffff;
+  min-width: 150px;
+  min-height: 60px;
+  padding: 12px 22px;
   font-size: 13px;
   text-align: center;
   line-height: 1.3;
 }
 
-.gost-node-text {
-  overflow-wrap: anywhere;
+/* Фигура ГОСТ рисуется отдельным SVG-слоем под текстом. */
+.gost-node-shape {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
 }
 
-/* Старт и конец по ГОСТ — скруглённый прямоугольник. */
-.gost-node--start,
-.gost-node--end {
-  border-radius: 999px;
-}
-
+/* У ромба текст должен оставаться в центральной части фигуры. */
 .gost-node--decision {
-  border-radius: 4px;
-  border-color: #b45309;
+  min-height: 96px;
+  padding: 12px 30px;
+}
+
+.gost-node--decision .gost-node-text,
+.gost-node--decision .gost-node-input {
+  max-width: 110px;
 }
 
 .gost-node--io {
-  border-style: dashed;
-}
-
-.gost-node--predefined {
-  border-left-width: 5px;
-  border-right-width: 5px;
-  border-color: #1d4ed8;
+  padding: 12px 30px;
 }
 
 .gost-node--connector {
-  min-width: 52px;
-  min-height: 52px;
-  padding: 6px;
-  border-radius: 50%;
+  min-width: 64px;
+  min-height: 64px;
+  padding: 10px;
 }
+
+.gost-node--connector .gost-node-text {
+  font-size: 12px;
+}
+
+/* Выделение узла: подсвечиваем саму фигуру. */
+.gost-node.is-selected .gost-node-shape {
+  stroke: #2563eb;
+  stroke-width: 2.5;
+  filter: drop-shadow(0 0 3px rgba(37, 99, 235, 0.35));
+}
+
+.gost-node-text {
+  position: relative;
+  overflow-wrap: anywhere;
+}
+
+/* Поле правки текста по двойному клику. */
+.gost-node-input {
+  position: relative;
+  width: 100%;
+  max-width: 160px;
+  padding: 2px 6px;
+  border: 1px solid #2563eb;
+  border-radius: 4px;
+  background: #ffffff;
+  color: inherit;
+  font: inherit;
+  text-align: center;
+  outline: none;
+}
+
+/* --- Панель результатов проверки --- */
+
+.editor-results {
+  width: 320px;
+  flex-shrink: 0;
+  padding: 12px;
+  background: var(--color-surface);
+  border-left: 1px solid var(--color-border);
+  overflow-y: auto;
+}
+
+.results-hint,
+.results-count {
+  margin: 0 0 10px;
+  font-size: 13px;
+}
+
+.alert-success {
+  background: #f0fdf4;
+  border-color: #86efac;
+  color: #15803d;
+  font-size: 14px;
+}
+
+.error-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.error-item {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 10px;
+  border: 1px solid var(--color-danger-border);
+  border-left: 3px solid var(--color-danger-text);
+  border-radius: var(--radius);
+  background: var(--color-danger-bg);
+  font-size: 13px;
+}
+
+.error-code {
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 11px;
+  color: #9a3412;
+  letter-spacing: 0.02em;
+}
+
+.error-text {
+  color: var(--color-danger-text);
+  line-height: 1.35;
+}
+
+.error-element {
+  font-size: 11px;
+  color: var(--color-muted);
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+}
+
+/* На узком экране панель проверки уходит вниз. */
+@media (max-width: 900px) {
+  .editor-body {
+    flex-direction: column;
+  }
+
+  .editor-toolbar {
+    flex-direction: row;
+    flex-wrap: wrap;
+    width: auto;
+    border-right: none;
+    border-bottom: 1px solid var(--color-border);
+  }
+
+  .editor-results {
+    width: auto;
+    max-height: 220px;
+    border-left: none;
+    border-top: 1px solid var(--color-border);
+  }
+}
+
 

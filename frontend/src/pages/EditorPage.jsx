@@ -1,10 +1,11 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import {
   Background,
   BackgroundVariant,
   Controls,
   Handle,
+  MarkerType,
   Position,
   ReactFlow,
   addEdge,
@@ -15,35 +16,159 @@ import '@xyflow/react/dist/style.css'
 
 import api from '../api/client.js'
 
-// --- Кастомные узлы -------------------------------------------------
-// Пока это простые рамки с текстом; формы по ГОСТ добавим позже.
-// Классы .gost-node и .gost-node--<тип> задают вид в styles/index.css.
+// --- Общие настройки рёбер ------------------------------------------
+// Стрелка на конце обязательна: по ГОСТ направление потока показывают
+// именно стрелки-указатели.
+const EDGE_OPTIONS = {
+  type: 'smoothstep',
+  markerEnd: { type: MarkerType.ArrowClosed, width: 18, height: 18 },
+}
 
-function createNodeComponent(className) {
-  return function GostNode({ data }) {
-    return (
-      <div className={`gost-node ${className}`}>
-        {/* Вход сверху, выход снизу — стандартное направление потока. */}
-        <Handle type="target" position={Position.Top} />
-        <span className="gost-node-text">{data.label}</span>
-        <Handle type="source" position={Position.Bottom} />
-      </div>
-    )
+// --- Кастомный узел с редактированием по двойному клику -------------
+
+/**
+ * Фигура ГОСТ отдельным SVG-слоем под текстом.
+ *
+ * Через CSS rotate/skew не годится: вместе с формой повернулся бы
+ * и текст внутри блока. Поэтому рисуем фигуру фоном, а подпись
+ * остаётся ровной сверху.
+ *
+ * viewBox задан в процентах, preserveAspectRatio="none" растягивает
+ * фигуру под любой размер блока, а non-scaling-stroke сохраняет
+ * толщину обводки постоянной.
+ */
+function GostShape({ nodeType }) {
+  const common = {
+    fill: '#ffffff',
+    stroke: '#334155',
+    strokeWidth: 1.5,
+    vectorEffect: 'non-scaling-stroke',
   }
+
+  let shape
+
+  switch (nodeType) {
+    case 'start':
+    case 'end':
+      // Терминатор — прямоугольник со скруглёнными углами («стадион»).
+      shape = <rect x="0.75" y="0.75" width="98.5" height="98.5" rx="20" {...common} />
+      break
+
+    case 'decision':
+      // Решение — ромб.
+      shape = <polygon points="50,1 99,50 50,99 1,50" {...common} />
+      break
+
+    case 'io':
+      // Данные — параллелограмм.
+      shape = <polygon points="22,2 99,2 78,98 1,98" {...common} />
+      break
+
+    case 'predefined':
+      // Предопределённый процесс — прямоугольник с двумя вертикальными линиями.
+      shape = (
+        <>
+          <rect x="0.75" y="0.75" width="98.5" height="98.5" {...common} />
+          <line x1="12" y1="0.75" x2="12" y2="99.25" {...common} />
+          <line x1="88" y1="0.75" x2="88" y2="99.25" {...common} />
+        </>
+      )
+      break
+
+    case 'connector':
+      // Соединитель — окружность.
+      shape = <ellipse cx="50" cy="50" rx="49" ry="49" {...common} />
+      break
+
+    default:
+      // Процесс — обычный прямоугольник.
+      shape = <rect x="0.75" y="0.75" width="98.5" height="98.5" {...common} />
+  }
+
+  return (
+    <svg
+      className="gost-node-shape"
+      viewBox="0 0 100 100"
+      preserveAspectRatio="none"
+      aria-hidden="true"
+    >
+      {shape}
+    </svg>
+  )
 }
 
-const nodeTypes = {
-  start: createNodeComponent('gost-node--start'),
-  end: createNodeComponent('gost-node--end'),
-  process: createNodeComponent('gost-node--process'),
-  decision: createNodeComponent('gost-node--decision'),
-  io: createNodeComponent('gost-node--io'),
-  predefined: createNodeComponent('gost-node--predefined'),
-  connector: createNodeComponent('gost-node--connector'),
+function GostNode({ id, data, selected }) {
+  const [editing, setEditing] = useState(false)
+  const [value, setValue] = useState(data.label ?? '')
+  const inputRef = useRef(null)
+
+  // Когда текст меняется извне (загрузка схемы), подхватываем его.
+  useEffect(() => {
+    setValue(data.label ?? '')
+  }, [data.label])
+
+  useEffect(() => {
+    if (editing) {
+      inputRef.current?.focus()
+      inputRef.current?.select()
+    }
+  }, [editing])
+
+  function commit() {
+    setEditing(false)
+    const trimmed = value.trim()
+    if (trimmed && trimmed !== data.label) {
+      data.onLabelChange?.(id, trimmed)
+    } else {
+      // Пустой текст не сохраняем: блок без подписи непонятен.
+      setValue(data.label ?? '')
+    }
+  }
+
+  function handleKeyDown(event) {
+    if (event.key === 'Enter') {
+      event.preventDefault()
+      commit()
+    } else if (event.key === 'Escape') {
+      event.preventDefault()
+      setValue(data.label ?? '')
+      setEditing(false)
+    }
+  }
+
+  return (
+    <div
+      className={`gost-node gost-node--${data.nodeType}${selected ? ' is-selected' : ''}`}
+      onDoubleClick={() => setEditing(true)}
+      title="Двойной клик — изменить текст"
+    >
+      <GostShape nodeType={data.nodeType} />
+
+      <Handle type="target" position={Position.Top} id="in" />
+
+      {editing ? (
+        <input
+          ref={inputRef}
+          className="gost-node-input nodrag"
+          value={value}
+          onChange={(event) => setValue(event.target.value)}
+          onBlur={commit}
+          onKeyDown={handleKeyDown}
+        />
+      ) : (
+        <span className="gost-node-text">{data.label}</span>
+      )}
+
+      <Handle type="source" position={Position.Bottom} id="out" />
+    </div>
+  )
 }
+
+// Один компонент на все типы: вид задаётся классом по data.nodeType.
+// Так React не пересоздаёт узлы при смене типа и не теряет состояние.
+const nodeTypes = { gost: GostNode }
 
 // --- Инструменты панели --------------------------------------------
-// Порядок соответствует логике построения схемы.
 
 const TOOLS = [
   { type: 'start', label: 'Старт' },
@@ -65,17 +190,28 @@ const DEFAULT_LABELS = {
   connector: 'Соединитель',
 }
 
-// Счётчик нужен, чтобы id узлов не повторялись в пределах сессии.
 let nodeCounter = 0
 
-function createNode(type, position) {
+function createNode(type, position, onLabelChange) {
   nodeCounter += 1
   return {
     id: `node_${Date.now()}_${nodeCounter}`,
-    type,
+    type: 'gost',
     position,
-    data: { label: DEFAULT_LABELS[type] ?? type },
+    data: {
+      label: DEFAULT_LABELS[type] ?? type,
+      nodeType: type,
+      onLabelChange,
+    },
   }
+}
+
+// Функции в data не сериализуются в JSON — перед сохранением убираем их.
+function stripHandlers(nodes) {
+  return nodes.map(({ data, ...rest }) => {
+    const { onLabelChange, ...cleanData } = data ?? {}
+    return { ...rest, data: cleanData }
+  })
 }
 
 export default function EditorPage() {
@@ -86,39 +222,116 @@ export default function EditorPage() {
   const [edges, setEdges, onEdgesChange] = useEdgesState([])
 
   const [name, setName] = useState('Новая схема')
+  const [loading, setLoading] = useState(Boolean(id))
+  const [loadError, setLoadError] = useState('')
   const [saving, setSaving] = useState(false)
   const [message, setMessage] = useState(null)
 
-  // Соединение блоков: новые рёбра получают стрелку на конце.
+  const [checking, setChecking] = useState(false)
+  const [checkResult, setCheckResult] = useState(null)
+
+  // Колбэк правки текста должен быть стабильным между рендерами,
+  // иначе каждый рендер создавал бы новые data и узлы дёргались.
+  const handleLabelChange = useCallback(
+    (nodeId, label) => {
+      setNodes((current) =>
+        current.map((node) =>
+          node.id === nodeId
+            ? { ...node, data: { ...node.data, label } }
+            : node,
+        ),
+      )
+      // После правки результата проверки уже нет — он устарел.
+      setCheckResult(null)
+    },
+    [setNodes],
+  )
+
+  // --- Загрузка схемы по id ---------------------------------------
+  useEffect(() => {
+    if (!id) {
+      setLoading(false)
+      return
+    }
+
+    let cancelled = false
+    setLoading(true)
+    setLoadError('')
+
+    api
+      .get(`/schemas/${id}`)
+      .then((response) => {
+        if (cancelled) return
+        const schema = response.data
+        const data = schema.data ?? {}
+
+        setName(schema.name ?? 'Без названия')
+
+        const loadedNodes = (data.nodes ?? []).map((node) => ({
+          ...node,
+          // Старые схемы могли сохранять тип как node.type,
+          // а новый холст ждёт data.nodeType.
+          type: 'gost',
+          data: {
+            ...(node.data ?? {}),
+            label: node.data?.label ?? node.label ?? '',
+            nodeType: node.data?.nodeType ?? node.type ?? 'process',
+            onLabelChange: handleLabelChange,
+          },
+        }))
+
+        setNodes(loadedNodes)
+        setEdges(
+          (data.edges ?? []).map((edge) => ({ ...EDGE_OPTIONS, ...edge })),
+        )
+      })
+      .catch((err) => {
+        if (cancelled) return
+        setLoadError(
+          err.response?.status === 404
+            ? 'Схема не найдена или недоступна.'
+            : err.response?.data?.detail ?? 'Не удалось загрузить схему.',
+        )
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false)
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [id, handleLabelChange, setNodes, setEdges])
+
+  // --- Соединения --------------------------------------------------
   const onConnect = useCallback(
     (connection) => {
-      setEdges((current) =>
-        addEdge({ ...connection, type: 'smoothstep' }, current),
-      )
+      setEdges((current) => addEdge({ ...connection, ...EDGE_OPTIONS }, current))
+      setCheckResult(null)
     },
     [setEdges],
   )
 
-  // Новый блок ставится со сдвигом, чтобы не накладывался на предыдущий.
   const addNode = useCallback(
     (type) => {
       setNodes((current) => {
         const offset = (current.length % 6) * 40
         const position = { x: 120 + offset, y: 80 + offset }
-        return [...current, createNode(type, position)]
+        return [...current, createNode(type, position, handleLabelChange)]
       })
+      setCheckResult(null)
       setMessage(null)
     },
-    [setNodes],
+    [setNodes, handleLabelChange],
   )
 
+  // --- Сохранение --------------------------------------------------
   async function handleSave() {
     setSaving(true)
     setMessage(null)
 
     const payload = {
       name: name.trim() || 'Без названия',
-      data: { nodes, edges },
+      data: { nodes: stripHandlers(nodes), edges },
     }
 
     try {
@@ -128,8 +341,6 @@ export default function EditorPage() {
       } else {
         const response = await api.post('/schemas', payload)
         setMessage({ type: 'success', text: 'Схема создана.' })
-        // Переходим на адрес с id, чтобы следующие сохранения обновляли
-        // эту же схему, а не создавали новую.
         navigate(`/editor/${response.data.id}`, { replace: true })
       }
     } catch (err) {
@@ -137,13 +348,60 @@ export default function EditorPage() {
       setMessage({
         type: 'error',
         text:
-          typeof detail === 'string'
-            ? detail
-            : 'Не удалось сохранить схему.',
+          typeof detail === 'string' ? detail : 'Не удалось сохранить схему.',
       })
     } finally {
       setSaving(false)
     }
+  }
+
+  // --- Проверка по ГОСТ --------------------------------------------
+  async function handleValidate() {
+    setChecking(true)
+    setCheckResult(null)
+    setMessage(null)
+
+    try {
+      const response = await api.post('/schemas/validate', {
+        nodes: stripHandlers(nodes),
+        edges,
+      })
+      setCheckResult(response.data)
+    } catch (err) {
+      const detail = err.response?.data?.detail
+      setMessage({
+        type: 'error',
+        text:
+          typeof detail === 'string'
+            ? detail
+            : 'Не удалось проверить схему.',
+      })
+    } finally {
+      setChecking(false)
+    }
+  }
+
+  if (loading) {
+    return (
+      <div className="page">
+        <p className="muted">Загрузка схемы…</p>
+      </div>
+    )
+  }
+
+  if (loadError) {
+    return (
+      <div className="page">
+        <div className="alert alert-error">{loadError}</div>
+        <button
+          className="button button-secondary"
+          type="button"
+          onClick={() => navigate('/dashboard')}
+        >
+          ← Вернуться к списку
+        </button>
+      </div>
+    )
   }
 
   return (
@@ -177,6 +435,15 @@ export default function EditorPage() {
         )}
 
         <button
+          className="button button-secondary button-auto"
+          type="button"
+          onClick={handleValidate}
+          disabled={checking}
+        >
+          {checking ? 'Проверка…' : 'Проверить схему'}
+        </button>
+
+        <button
           className="button button-primary button-auto"
           type="button"
           onClick={handleSave}
@@ -192,7 +459,7 @@ export default function EditorPage() {
           {TOOLS.map((tool) => (
             <button
               key={tool.type}
-              className="tool-button"
+              className={`tool-button tool-button--${tool.type}`}
               type="button"
               onClick={() => addNode(tool.type)}
             >
@@ -209,7 +476,7 @@ export default function EditorPage() {
             onEdgesChange={onEdgesChange}
             onConnect={onConnect}
             nodeTypes={nodeTypes}
-            // Панорамирование перетаскиванием и зум колесом.
+            defaultEdgeOptions={EDGE_OPTIONS}
             panOnDrag
             zoomOnScroll
             proOptions={{ hideAttribution: true }}
@@ -218,6 +485,47 @@ export default function EditorPage() {
             <Controls />
           </ReactFlow>
         </div>
+
+        <aside className="editor-results">
+          <h2 className="toolbar-title">Проверка</h2>
+
+          {!checkResult && (
+            <p className="muted results-hint">
+              Нажмите «Проверить схему», чтобы найти ошибки построения
+              по ГОСТ 19.701-90.
+            </p>
+          )}
+
+          {checkResult?.valid && (
+            <div className="alert alert-success">
+              Ошибок не найдено — схема корректна.
+            </div>
+          )}
+
+          {checkResult && !checkResult.valid && (
+            <>
+              <p className="muted results-count">
+                Найдено ошибок: {checkResult.errors.length}
+              </p>
+              <ul className="error-list">
+                {checkResult.errors.map((error, index) => (
+                  <li
+                    className="error-item"
+                    key={`${error.code}-${error.element_id ?? 'none'}-${index}`}
+                  >
+                    <span className="error-code">{error.code}</span>
+                    <span className="error-text">{error.message}</span>
+                    {error.element_id && (
+                      <span className="error-element">
+                        Элемент: {error.element_id}
+                      </span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+        </aside>
       </div>
     </div>
   )

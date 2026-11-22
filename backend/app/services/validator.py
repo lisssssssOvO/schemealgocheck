@@ -40,15 +40,31 @@ def _node_id(node: Any) -> str | None:
 
 
 def _node_type(node: Any) -> str | None:
-    """Достаёт тип узла: сначала поле type, затем data.type."""
+    """Достаёт тип узла по ГОСТ.
+
+    Порядок поиска:
+    * ``data.nodeType`` — так тип хранит холст (@xyflow/react занимает
+      поле ``type`` именем компонента рендера, например ``gost``);
+    * ``data.type`` — распространённый вариант оформления;
+    * ``type`` — старый формат, где тип лежал прямо в узле.
+
+    Значение ``gost`` — имя компонента, а не тип блока по ГОСТ,
+    поэтому оно пропускается.
+    """
     if not isinstance(node, dict):
         return None
+
+    data = node.get("data")
+    if isinstance(data, dict):
+        for key in ("nodeType", "type"):
+            raw = data.get(key)
+            if raw is not None and str(raw) != "":
+                return str(raw)
+
     raw = node.get("type")
-    if raw is None:
-        data = node.get("data")
-        if isinstance(data, dict):
-            raw = data.get("type")
-    return str(raw) if raw is not None else None
+    if raw is None or str(raw) in ("", "gost", "default"):
+        return None
+    return str(raw)
 
 
 def _edge_id(edge: dict[str, Any]) -> str | None:

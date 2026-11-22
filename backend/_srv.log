@@ -3,4 +3,42 @@ INFO:     127.0.0.1:50810 - "GET /health HTTP/1.1" 200 OK
 INFO:     127.0.0.1:50822 - "GET /health HTTP/1.1" 200 OK
 INFO:     127.0.0.1:50825 - "POST /auth/register HTTP/1.1" 201 Created
 INFO:     127.0.0.1:50828 - "POST /auth/login HTTP/1.1" 200 OK
- 
+ INFO:     127.0.0.1:51211 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51238 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51281 - "POST /auth/register HTTP/1.1" 201 Created
+INFO:     127.0.0.1:51285 - "POST /auth/login HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51288 - "GET /schemas HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51291 - "POST /schemas HTTP/1.1" 201 Created
+INFO:     127.0.0.1:51294 - "GET /schemas HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51297 - "PUT /schemas/11 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51300 - "DELETE /schemas/11 HTTP/1.1" 204 No Content
+INFO:     127.0.0.1:51303 - "GET /schemas HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51322 - "POST /auth/register HTTP/1.1" 201 Created
+INFO:     127.0.0.1:51325 - "POST /auth/login HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51328 - "POST /schemas HTTP/1.1" 201 Created
+INFO:     127.0.0.1:51331 - "GET /schemas HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51334 - "DELETE /schemas/12 HTTP/1.1" 204 No Content
+INFO:     127.0.0.1:51845 - "POST /auth/register HTTP/1.1" 201 Created
+INFO:     127.0.0.1:51856 - "POST /auth/login HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51862 - "GET /schemas HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51865 - "GET /schemas HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51930 - "POST /schemas HTTP/1.1" 201 Created
+INFO:     127.0.0.1:51933 - "GET /schemas HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51936 - "GET /schemas HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51941 - "GET /schemas HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51944 - "GET /schemas HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51947 - "DELETE /schemas/13 HTTP/1.1" 204 No Content
+INFO:     127.0.0.1:61029 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61065 - "POST /auth/register HTTP/1.1" 201 Created
+INFO:     127.0.0.1:61068 - "POST /auth/login HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61071 - "POST /schemas HTTP/1.1" 201 Created
+INFO:     127.0.0.1:61074 - "GET /schemas/14 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61077 - "PUT /schemas/14 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61080 - "GET /schemas/14 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61083 - "POST /schemas/validate HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61086 - "POST /schemas/validate HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61089 - "POST /auth/register HTTP/1.1" 201 Created
+INFO:     127.0.0.1:61092 - "POST /auth/login HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61095 - "GET /schemas/14 HTTP/1.1" 404 Not Found
+INFO:     127.0.0.1:61205 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61244 - "GET /health HTTP/1.1" 200 OK
