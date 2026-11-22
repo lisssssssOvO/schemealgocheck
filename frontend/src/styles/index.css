@@ -398,6 +398,51 @@ a:hover {
   color: var(--color-primary);
 }
 
+.toolbar-title--section {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--color-border);
+}
+
+.toolbar-hint {
+  margin: 10px 0 0;
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+/* --- Подпись ребра --- */
+
+.editable-edge {
+  cursor: pointer;
+}
+
+/* Линия должна ловить двойной клик с запасом по толщине. */
+.editable-edge path.react-flow__edge-interaction {
+  stroke-width: 24;
+}
+
+/* Поле правки условия рисуется поверх холста (HTML-слой). */
+.edge-label-wrapper {
+  position: absolute;
+  pointer-events: all;
+  z-index: 10;
+}
+
+.edge-label-input {
+  width: 110px;
+  padding: 2px 6px;
+  border: 1px solid var(--color-primary);
+  border-radius: 4px;
+  background: #ffffff;
+  color: var(--color-text);
+  font: inherit;
+  font-size: 12px;
+  text-align: center;
+  outline: none;
+  box-shadow: 0 1px 4px rgba(16, 24, 40, 0.15);
+}
+
+
 .editor-canvas {
   flex: 1;
   min-width: 0;

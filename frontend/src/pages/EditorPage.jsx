@@ -3,24 +3,32 @@ import { useNavigate, useParams } from 'react-router-dom'
 import {
   Background,
   BackgroundVariant,
+  BaseEdge,
   Controls,
+  EdgeLabelRenderer,
+  EdgeText,
   Handle,
   MarkerType,
   Position,
   ReactFlow,
   addEdge,
+  getNodesBounds,
+  getSmoothStepPath,
+  getViewportForBounds,
   useEdgesState,
   useNodesState,
 } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
+import { toPng, toSvg } from 'html-to-image'
 
 import api from '../api/client.js'
 
 // --- Общие настройки рёбер ------------------------------------------
 // Стрелка на конце обязательна: по ГОСТ направление потока показывают
 // именно стрелки-указатели.
+// label намеренно не задаётся: условие ветви вводит пользователь.
 const EDGE_OPTIONS = {
-  type: 'smoothstep',
+  type: 'editable',
   markerEnd: { type: MarkerType.ArrowClosed, width: 18, height: 18 },
 }
 
@@ -168,6 +176,140 @@ function GostNode({ id, data, selected }) {
 // Так React не пересоздаёт узлы при смене типа и не теряет состояние.
 const nodeTypes = { gost: GostNode }
 
+// --- Кастомное ребро с подписью -------------------------------------
+
+/**
+ * Ребро с подписью условия.
+ *
+ * Подпись рисуется через EdgeText — это SVG-текст внутри холста,
+ * поэтому он попадает в экспорт SVG/PNG. Поле ввода при правке
+ * выводится через EdgeLabelRenderer отдельным HTML-слоем.
+ */
+function EditableEdge({
+  id,
+  sourceX,
+  sourceY,
+  targetX,
+  targetY,
+  sourcePosition,
+  targetPosition,
+  label,
+  markerEnd,
+  selected,
+  data,
+}) {
+  const [editing, setEditing] = useState(false)
+  const [value, setValue] = useState(label ?? '')
+  const inputRef = useRef(null)
+
+  useEffect(() => {
+    setValue(label ?? '')
+  }, [label])
+
+  useEffect(() => {
+    if (editing) {
+      inputRef.current?.focus()
+      inputRef.current?.select()
+    }
+  }, [editing])
+
+  const [edgePath, labelX, labelY] = getSmoothStepPath({
+    sourceX,
+    sourceY,
+    sourcePosition,
+    targetX,
+    targetY,
+    targetPosition,
+  })
+
+  const text = typeof label === 'string' ? label.trim() : ''
+
+  function commit() {
+    setEditing(false)
+    const trimmed = value.trim()
+    // Пустую подпись разрешаем: у ребра не из decision условия может
+    // и не быть. Валидатор отдельно проверит ветви decision.
+    if (trimmed !== text) {
+      data?.onLabelChange?.(id, trimmed)
+    }
+  }
+
+  function handleKeyDown(event) {
+    if (event.key === 'Enter') {
+      event.preventDefault()
+      commit()
+    } else if (event.key === 'Escape') {
+      event.preventDefault()
+      setValue(label ?? '')
+      setEditing(false)
+    }
+  }
+
+  return (
+    <>
+      <g
+        className="editable-edge"
+        onDoubleClick={(event) => {
+          event.stopPropagation()
+          setEditing(true)
+        }}
+      >
+        {/* Невидимая широкая линия: по тонкой линии сложно попасть
+            двойным кликом. */}
+        <path
+          d={edgePath}
+          fill="none"
+          stroke="transparent"
+          strokeWidth={26}
+          className="editable-edge-hit"
+        />
+        <BaseEdge
+          id={id}
+          path={edgePath}
+          markerEnd={markerEnd}
+          interactionWidth={26}
+        />
+        {text && (
+          <EdgeText
+            x={labelX}
+            y={labelY}
+            label={text}
+            labelShowBg
+            labelBgPadding={[4, 2]}
+            labelBgBorderRadius={3}
+            labelBgStyle={{ fill: '#ffffff', fillOpacity: 0.95 }}
+            labelStyle={{ fill: '#1f2933', fontSize: 12 }}
+          />
+        )}
+      </g>
+
+      {editing && (
+        <EdgeLabelRenderer>
+          <div
+            className="edge-label-wrapper nodrag nopan"
+            style={{
+              transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)`,
+            }}
+          >
+            <input
+              ref={inputRef}
+              className="edge-label-input"
+              value={value}
+              placeholder="условие"
+              onChange={(event) => setValue(event.target.value)}
+              onBlur={commit}
+              onKeyDown={handleKeyDown}
+              onDoubleClick={(event) => event.stopPropagation()}
+            />
+          </div>
+        </EdgeLabelRenderer>
+      )}
+    </>
+  )
+}
+
+const edgeTypes = { editable: EditableEdge }
+
 // --- Инструменты панели --------------------------------------------
 
 const TOOLS = [
@@ -206,12 +348,40 @@ function createNode(type, position, onLabelChange) {
   }
 }
 
-// Функции в data не сериализуются в JSON — перед сохранением убираем их.
-function stripHandlers(nodes) {
-  return nodes.map(({ data, ...rest }) => {
-    const { onLabelChange, ...cleanData } = data ?? {}
-    return { ...rest, data: cleanData }
-  })
+// Функции в data не сериализуются в JSON. Убираем их перед сохранением
+// и перед отправкой на проверку, чтобы данные были предсказуемы.
+function stripHandlers(nodes, edges) {
+  return {
+    nodes: nodes.map(({ data, ...rest }) => {
+      const { onLabelChange, ...cleanData } = data ?? {}
+      return { ...rest, data: cleanData }
+    }),
+    edges: edges.map(({ data, ...rest }) => {
+      const { onLabelChange, ...cleanData } = data ?? {}
+      return Object.keys(cleanData).length > 0
+        ? { ...rest, data: cleanData }
+        : rest
+    }),
+  }
+}
+
+/** Скачивает содержимое data URL под указанным именем файла. */
+async function downloadDataUrl(dataUrl, filename) {
+  // Превращаем data URL в Blob: так браузер сохранит файл с верным
+  // типом, а не попытается открыть его как страницу.
+  const response = await fetch(dataUrl)
+  const blob = await response.blob()
+  const url = URL.createObjectURL(blob)
+
+  const link = document.createElement('a')
+  link.href = url
+  link.download = filename
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+
+  // Даём браузеру время начать скачивание, затем освобождаем память.
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
 export default function EditorPage() {
@@ -230,6 +400,8 @@ export default function EditorPage() {
   const [checking, setChecking] = useState(false)
   const [checkResult, setCheckResult] = useState(null)
 
+  const [exporting, setExporting] = useState(null)
+
   // Колбэк правки текста должен быть стабильным между рендерами,
   // иначе каждый рендер создавал бы новые data и узлы дёргались.
   const handleLabelChange = useCallback(
@@ -245,6 +417,18 @@ export default function EditorPage() {
       setCheckResult(null)
     },
     [setNodes],
+  )
+
+  const handleEdgeLabelChange = useCallback(
+    (edgeId, label) => {
+      setEdges((current) =>
+        current.map((edge) =>
+          edge.id === edgeId ? { ...edge, label } : edge,
+        ),
+      )
+      setCheckResult(null)
+    },
+    [setEdges],
   )
 
   // --- Загрузка схемы по id ---------------------------------------
@@ -282,7 +466,11 @@ export default function EditorPage() {
 
         setNodes(loadedNodes)
         setEdges(
-          (data.edges ?? []).map((edge) => ({ ...EDGE_OPTIONS, ...edge })),
+          (data.edges ?? []).map((edge) => ({
+            ...EDGE_OPTIONS,
+            ...edge,
+            data: { ...(edge.data ?? {}), onLabelChange: handleEdgeLabelChange },
+          })),
         )
       })
       .catch((err) => {
@@ -300,15 +488,25 @@ export default function EditorPage() {
     return () => {
       cancelled = true
     }
-  }, [id, handleLabelChange, setNodes, setEdges])
+  }, [id, handleLabelChange, handleEdgeLabelChange, setNodes, setEdges])
 
   // --- Соединения --------------------------------------------------
+  // Новое ребро создаётся без подписи: условие вводит пользователь.
   const onConnect = useCallback(
     (connection) => {
-      setEdges((current) => addEdge({ ...connection, ...EDGE_OPTIONS }, current))
+      setEdges((current) =>
+        addEdge(
+          {
+            ...connection,
+            ...EDGE_OPTIONS,
+            data: { onLabelChange: handleEdgeLabelChange },
+          },
+          current,
+        ),
+      )
       setCheckResult(null)
     },
-    [setEdges],
+    [setEdges, handleEdgeLabelChange],
   )
 
   const addNode = useCallback(
@@ -329,9 +527,10 @@ export default function EditorPage() {
     setSaving(true)
     setMessage(null)
 
+    const clean = stripHandlers(nodes, edges)
     const payload = {
       name: name.trim() || 'Без названия',
-      data: { nodes: stripHandlers(nodes), edges },
+      data: clean,
     }
 
     try {
@@ -362,10 +561,8 @@ export default function EditorPage() {
     setMessage(null)
 
     try {
-      const response = await api.post('/schemas/validate', {
-        nodes: stripHandlers(nodes),
-        edges,
-      })
+      const clean = stripHandlers(nodes, edges)
+      const response = await api.post('/schemas/validate', clean)
       setCheckResult(response.data)
     } catch (err) {
       const detail = err.response?.data?.detail
@@ -378,6 +575,84 @@ export default function EditorPage() {
       })
     } finally {
       setChecking(false)
+    }
+  }
+
+  // --- Экспорт в SVG и PNG -----------------------------------------
+  async function handleExport(format) {
+    if (nodes.length === 0) {
+      setMessage({ type: 'error', text: 'На холсте пока нет блоков.' })
+      return
+    }
+
+    const viewport = document.querySelector('.react-flow__viewport')
+    if (!viewport) {
+      setMessage({ type: 'error', text: 'Холст ещё не готов.' })
+      return
+    }
+
+    setExporting(format)
+    setMessage(null)
+
+    try {
+      const bounds = getNodesBounds(nodes)
+      const padding = 48
+      const width = Math.max(Math.ceil(bounds.width + padding * 2), 240)
+      const height = Math.max(Math.ceil(bounds.height + padding * 2), 240)
+
+      // Подбираем масштаб так, чтобы все блоки поместились в кадр.
+      const viewportTransform = getViewportForBounds(
+        bounds,
+        width,
+        height,
+        0.5,
+        2,
+      )
+
+      const options = {
+        backgroundColor: '#ffffff',
+        width,
+        height,
+        style: {
+          width: `${width}px`,
+          height: `${height}px`,
+          transform: `translate(${viewportTransform.x}px, ${viewportTransform.y}px) scale(${viewportTransform.zoom})`,
+        },
+        // Служебные элементы редактора не должны попадать в картинку.
+        // Класс на body здесь не работает: html-to-image клонирует
+        // поддерево холста, а не всю страницу, поэтому отбираем узлы
+        // явно через filter.
+        filter: (node) => {
+          const cls = node?.classList
+          if (!cls) return true
+          return (
+            !cls.contains('react-flow__handle') &&
+            !cls.contains('react-flow__controls') &&
+            !cls.contains('react-flow__panel') &&
+            !cls.contains('react-flow__attribution')
+          )
+        },
+      }
+
+      if (format === 'svg') {
+        const dataUrl = await toSvg(viewport, options)
+        await downloadDataUrl(dataUrl, 'schema.svg')
+      } else {
+        const dataUrl = await toPng(viewport, { ...options, pixelRatio: 2 })
+        await downloadDataUrl(dataUrl, 'schema.png')
+      }
+
+      setMessage({
+        type: 'success',
+        text: format === 'svg' ? 'Файл schema.svg скачан.' : 'Файл schema.png скачан.',
+      })
+    } catch (err) {
+      setMessage({
+        type: 'error',
+        text: `Не удалось экспортировать: ${err?.message ?? 'неизвестная ошибка'}`,
+      })
+    } finally {
+      setExporting(null)
     }
   }
 
@@ -466,6 +741,28 @@ export default function EditorPage() {
               {tool.label}
             </button>
           ))}
+
+          <h2 className="toolbar-title toolbar-title--section">Экспорт</h2>
+          <button
+            className="tool-button"
+            type="button"
+            onClick={() => handleExport('svg')}
+            disabled={exporting !== null}
+          >
+            {exporting === 'svg' ? 'Скачивание…' : 'Скачать SVG'}
+          </button>
+          <button
+            className="tool-button"
+            type="button"
+            onClick={() => handleExport('png')}
+            disabled={exporting !== null}
+          >
+            {exporting === 'png' ? 'Скачивание…' : 'Скачать PNG'}
+          </button>
+
+          <p className="toolbar-hint muted">
+            Двойной клик по блоку или по линии связи — изменить текст.
+          </p>
         </aside>
 
         <div className="editor-canvas">
@@ -476,6 +773,7 @@ export default function EditorPage() {
             onEdgesChange={onEdgesChange}
             onConnect={onConnect}
             nodeTypes={nodeTypes}
+            edgeTypes={edgeTypes}
             defaultEdgeOptions={EDGE_OPTIONS}
             panOnDrag
             zoomOnScroll
