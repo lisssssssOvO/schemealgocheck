@@ -365,12 +365,68 @@ function stripHandlers(nodes, edges) {
   }
 }
 
+/**
+ * Приводит массив узлов к формату холста.
+ *
+ * Используется и при загрузке с сервера, и при импорте JSON: в файле
+ * тип блока может лежать в data.nodeType, в data.type или в node.type.
+ * Колбэк правки текста нельзя хранить в файле, поэтому он добавляется
+ * заново — иначе правка подписей перестанет работать.
+ */
+function normalizeNodes(rawNodes, onLabelChange) {
+  return rawNodes.map((node) => {
+    const nodeType = node.data?.nodeType ?? node.data?.type ?? node.type
+    return {
+      ...node,
+      // type — имя компонента рендера, а не тип по ГОСТ.
+      type: 'gost',
+      data: {
+        ...(node.data ?? {}),
+        label: node.data?.label ?? node.label ?? '',
+        nodeType: nodeType === 'gost' || !nodeType ? 'process' : nodeType,
+        onLabelChange,
+      },
+    }
+  })
+}
+
+/** Приводит массив рёбер к формату холста и подключает правку подписи. */
+function normalizeEdges(rawEdges, onLabelChange) {
+  return rawEdges.map((edge) => ({
+    ...EDGE_OPTIONS,
+    ...edge,
+    data: { ...(edge.data ?? {}), onLabelChange },
+  }))
+}
+
+/**
+ * Проверяет, что содержимое JSON-файла похоже на схему.
+ * Возвращает текст ошибки или null, если всё в порядке.
+ */
+function validateImportedData(value) {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) {
+    return 'Файл должен содержать объект с ключами nodes и edges.'
+  }
+  if (!Array.isArray(value.nodes)) {
+    return 'В файле отсутствует массив nodes.'
+  }
+  if (!Array.isArray(value.edges)) {
+    return 'В файле отсутствует массив edges.'
+  }
+  return null
+}
+
 /** Скачивает содержимое data URL под указанным именем файла. */
 async function downloadDataUrl(dataUrl, filename) {
   // Превращаем data URL в Blob: так браузер сохранит файл с верным
   // типом, а не попытается открыть его как страницу.
   const response = await fetch(dataUrl)
   const blob = await response.blob()
+  saveBlob(blob, filename)
+}
+
+/** Сохраняет Blob на устройство под указанным именем. */
+function saveBlob(blob, filename) {
   const url = URL.createObjectURL(blob)
 
   const link = document.createElement('a')
@@ -382,6 +438,12 @@ async function downloadDataUrl(dataUrl, filename) {
 
   // Даём браузеру время начать скачивание, затем освобождаем память.
   setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
+/** Скачивает текстовый файл (используется для JSON). */
+function downloadText(content, filename, mimeType) {
+  // BOM не нужен: схема читается как UTF-8 всеми современными парсерами.
+  saveBlob(new Blob([content], { type: `${mimeType};charset=utf-8` }), filename)
 }
 
 export default function EditorPage() {
@@ -401,6 +463,9 @@ export default function EditorPage() {
   const [checkResult, setCheckResult] = useState(null)
 
   const [exporting, setExporting] = useState(null)
+
+  // Скрытый input для выбора JSON-файла.
+  const fileInputRef = useRef(null)
 
   // Колбэк правки текста должен быть стабильным между рендерами,
   // иначе каждый рендер создавал бы новые data и узлы дёргались.
@@ -451,27 +516,8 @@ export default function EditorPage() {
 
         setName(schema.name ?? 'Без названия')
 
-        const loadedNodes = (data.nodes ?? []).map((node) => ({
-          ...node,
-          // Старые схемы могли сохранять тип как node.type,
-          // а новый холст ждёт data.nodeType.
-          type: 'gost',
-          data: {
-            ...(node.data ?? {}),
-            label: node.data?.label ?? node.label ?? '',
-            nodeType: node.data?.nodeType ?? node.type ?? 'process',
-            onLabelChange: handleLabelChange,
-          },
-        }))
-
-        setNodes(loadedNodes)
-        setEdges(
-          (data.edges ?? []).map((edge) => ({
-            ...EDGE_OPTIONS,
-            ...edge,
-            data: { ...(edge.data ?? {}), onLabelChange: handleEdgeLabelChange },
-          })),
-        )
+        setNodes(normalizeNodes(data.nodes ?? [], handleLabelChange))
+        setEdges(normalizeEdges(data.edges ?? [], handleEdgeLabelChange))
       })
       .catch((err) => {
         if (cancelled) return
@@ -579,8 +625,7 @@ export default function EditorPage() {
   }
 
   // --- Экспорт в SVG и PNG -----------------------------------------
-  async function handleExport(format) {
-    if (nodes.length === 0) {
+  async function handleExport(format) {    if (nodes.length === 0) {
       setMessage({ type: 'error', text: 'На холсте пока нет блоков.' })
       return
     }
@@ -654,6 +699,54 @@ export default function EditorPage() {
     } finally {
       setExporting(null)
     }
+  }
+
+  // --- Работа с JSON-файлами ---------------------------------------
+  function handleDownloadJson() {
+    const clean = stripHandlers(nodes, edges)
+    const json = JSON.stringify(clean, null, 2)
+    downloadText(json, 'schema.json', 'application/json')
+    setMessage({ type: 'success', text: 'Файл schema.json скачан.' })
+  }
+
+  function handlePickJson() {
+    // Сбрасываем значение, чтобы повторный выбор того же файла
+    // тоже вызывал onChange.
+    if (fileInputRef.current) {
+      fileInputRef.current.value = ''
+      fileInputRef.current.click()
+    }
+  }
+
+  async function handleJsonFile(event) {
+    const file = event.target.files?.[0]
+    if (!file) return
+
+    setMessage(null)
+    setCheckResult(null)
+
+    let parsed
+    try {
+      const text = await file.text()
+      parsed = JSON.parse(text)
+    } catch {
+      window.alert('Не удалось прочитать файл: это не корректный JSON.')
+      return
+    }
+
+    const error = validateImportedData(parsed)
+    if (error) {
+      window.alert(`Файл не похож на схему. ${error}`)
+      return
+    }
+
+    // Заменяем содержимое холста целиком.
+    setNodes(normalizeNodes(parsed.nodes, handleLabelChange))
+    setEdges(normalizeEdges(parsed.edges, handleEdgeLabelChange))
+    setMessage({
+      type: 'success',
+      text: `Загружено из файла: блоков ${parsed.nodes.length}, связей ${parsed.edges.length}.`,
+    })
   }
 
   if (loading) {
@@ -741,6 +834,30 @@ export default function EditorPage() {
               {tool.label}
             </button>
           ))}
+
+          <h2 className="toolbar-title toolbar-title--section">Файл</h2>
+          <button
+            className="tool-button"
+            type="button"
+            onClick={handleDownloadJson}
+          >
+            Скачать JSON
+          </button>
+          <button
+            className="tool-button"
+            type="button"
+            onClick={handlePickJson}
+          >
+            Загрузить JSON
+          </button>
+          <input
+            ref={fileInputRef}
+            className="visually-hidden"
+            type="file"
+            accept="application/json,.json"
+            onChange={handleJsonFile}
+            aria-label="Выбрать JSON-файл схемы"
+          />
 
           <h2 className="toolbar-title toolbar-title--section">Экспорт</h2>
           <button
