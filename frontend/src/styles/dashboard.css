@@ -1,0 +1,79 @@
+/* === Dashboard: список схем === */
+
+/*
+ * Страница со списком схем пользователя: заголовок, карточки
+ * схем и пустое состояние.
+ */
+
+/* --- Личный кабинет --- */
+
+.page-subtitle {
+  margin: 4px 0 0;
+  font-size: 14px;
+}
+
+.page-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.page-body {
+  max-width: 960px;
+  margin: 0 auto;
+}
+
+.schema-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.schema-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 20px;
+}
+
+.schema-info {
+  min-width: 0;
+}
+
+.schema-name {
+  margin: 0 0 4px;
+  font-size: 17px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.schema-meta {
+  margin: 0;
+  font-size: 13px;
+}
+
+.schema-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.empty-state {
+  text-align: center;
+  padding: 40px 24px;
+}
+
+.empty-title {
+  margin: 0 0 8px;
+  font-size: 18px;
+}
+
+.empty-state .button {
+  margin-top: 16px;
+}

@@ -1,0 +1,250 @@
+/* === Nodes: фигуры ГОСТ === */
+
+/*
+ * Кастомные узлы схемы: общая рамка .gost-node, формы по ГОСТ
+ * 19.701-90, точки соединения и ручки изменения размера.
+ */
+
+/* --- Узлы схемы по ГОСТ 19.701-90 --- */
+
+/* Размер узла задаёт React Flow (и NodeResizer), поэтому блок
+   обязан заполнять своего родителя целиком — иначе после
+   растягивания фигура и точки соединения останутся прежнего
+   размера. Проценты от auto-высоты дают auto, так что для
+   нерастянутых блоков всё работает по содержимому.
+
+   min-width/min-height здесь — только абсолютный пол, ниже которого
+   блок не сожмётся. Конкретные размеры фигур приходят из данных
+   узла (см. NODE_SIZES в lib/graph.js): CSS-минимумы для отдельных
+   типов не работают, потому что React Flow ставит размер инлайн. */
+.gost-node {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  min-width: 64px;
+  min-height: 60px;
+  padding: 12px 22px;
+  font-size: 13px;
+  text-align: center;
+  line-height: 1.3;
+}
+
+/* Обрезка текста делается на самом тексте, а не на блоке:
+   overflow: hidden у .gost-node обрезал бы точки соединения,
+   которые стоят чуть за границей фигуры. */
+.gost-node-text,
+.gost-node-input {
+  overflow: hidden;
+}
+
+/* Фигура ГОСТ рисуется отдельным SVG-слоем под текстом. */
+.gost-node-shape {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+/* У ромба текст должен оставаться в центральной части фигуры.
+   Высота ромба (96px) задаётся в данных узла: инлайн-стиль React
+   Flow перебивает CSS, поэтому min-height здесь не работает. */
+.gost-node--decision {
+  padding: 12px 30px;
+}
+
+.gost-node--decision .gost-node-text,
+.gost-node--decision .gost-node-input {
+  max-width: 110px;
+}
+
+/* Терминатор: скруглённый прямоугольник, близкий к «стадиону»,
+   но не овал. Радиус — половина высоты минус небольшой запас:
+   при высоте 64px это 30px, боковые стороны остаются прямыми.
+   Высота 64px приходит из данных узла (см. NODE_HEIGHTS). */
+.gost-node--start,
+.gost-node--end {
+  padding: 12px 30px;
+  border: 1.5px solid #334155;
+  border-radius: 30px;
+  background: #ffffff;
+}
+
+/* Фигуры с наклонными краями: текст держим в центре,
+   подальше от границ контура. */
+.gost-node--data,
+.gost-node--io {
+  padding: 12px 32px;
+}
+
+.gost-node--data .gost-node-text,
+.gost-node--io .gost-node-text {
+  max-width: 130px;
+}
+
+/* Границы цикла: шестиугольники со срезанными углами. */
+.gost-node--loop_start,
+.gost-node--loop_end {
+  padding: 12px 28px;
+}
+
+/* Комментарий: текст начинается правее вертикальной линии скобки
+   и ниже верхней полки, чтобы не перекрывать контур.
+   Скобка в SVG занимает первые ~28% ширины и полки сверху/снизу. */
+.gost-node--comment {
+  padding: 18px 14px 18px 38px;
+  justify-content: flex-start;
+  align-items: flex-start;
+  text-align: left;
+}
+
+.gost-node--comment .gost-node-text,
+.gost-node--comment .gost-node-input {
+  max-width: 100%;
+  padding-top: 2px;
+}
+
+/* Соединитель — окружность. Квадратность обеспечивается данными
+   узла (64x64, см. NODE_SIZES), а не aspect-ratio: инлайн-стиль
+   React Flow задаёт размер напрямую и перебивал бы CSS. */
+.gost-node--connector {
+  padding: 10px;
+}
+
+.gost-node--connector .gost-node-text {
+  font-size: 12px;
+}
+
+/* Выделение узла: подсвечиваем саму фигуру. */
+.gost-node.is-selected .gost-node-shape {
+  stroke: #2563eb;
+  stroke-width: 2.5;
+  filter: drop-shadow(0 0 3px rgba(37, 99, 235, 0.35));
+}
+
+.gost-node-text {
+  position: relative;
+  /* Перенос длинных слов и обрезка по границам блока: подпись
+     не должна вылезать за контур и не должна растягивать блок. */
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  max-width: 100%;
+  max-height: 100%;
+  overflow: hidden;
+}
+
+/* --- Точки соединения (Handle) --- */
+/* По ГОСТ линии подходят слева/сверху и исходят справа/снизу.
+   Точки на сторонах, линия идёт к центру символа. */
+
+/* Видимая точка небольшая, но зона захвата вокруг неё шире:
+   за неё проще взяться мышью. Размер задаётся отдельно от
+   видимого кружка через box-shadow-подложку. */
+.gost-node .react-flow__handle {
+  width: 11px;
+  height: 11px;
+  border: 1.5px solid #2563eb;
+  background: #ffffff;
+  opacity: 0;
+  transition: opacity 0.15s, transform 0.15s;
+}
+
+/* Расширенная зона попадания: 24x24 вокруг видимой точки.
+   Прозрачная, поэтому не влияет на внешний вид. */
+.gost-node .react-flow__handle::before {
+  content: '';
+  position: absolute;
+  inset: -7px;
+  border-radius: 50%;
+}
+
+/* Показываем точки при наведении на блок или при его выделении:
+   в обычном состоянии они не мешают читать схему. */
+.gost-node:hover .react-flow__handle,
+.gost-node.is-selected .react-flow__handle {
+  opacity: 1;
+}
+
+.gost-node .react-flow__handle:hover {
+  transform: scale(1.35);
+}
+
+.gost-node .react-flow__handle-top {
+  top: -5px;
+}
+
+.gost-node .react-flow__handle-bottom {
+  bottom: -5px;
+}
+
+.gost-node .react-flow__handle-left {
+  left: -5px;
+}
+
+.gost-node .react-flow__handle-right {
+  right: -5px;
+}
+
+/* Боковые выходы ромба стоят ровно на его боковых вершинах:
+   у ромба они по центру высоты. */
+.gost-node--decision .gost-handle--side {
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.gost-node--decision .gost-handle--side:hover {
+  transform: translateY(-50%) scale(1.35);
+}
+
+/* --- Изменение размера узла --- */
+
+/* Рамка по сторонам: тонкая линия, по ней тоже можно тянуть. */
+.gost-resize-line {
+  border-color: #2563eb;
+  border-width: 1px;
+}
+
+/* Угол ресайза: крупная прозрачная зона 16x16, внутри — маленький
+   видимый квадратик. Так в угол легко попасть, но он не загромождает
+   схему. */
+.gost-resize-corner {
+  width: 16px;
+  height: 16px;
+  border: none;
+  background: transparent;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Стороны у угловых зон не нужны: рамку рисует вариант line. */
+.gost-resize-corner.react-flow__resize-control.line {
+  border-width: 0;
+}
+
+.gost-resize-grip {
+  width: 6px;
+  height: 6px;
+  border: 1.5px solid #2563eb;
+  border-radius: 1px;
+  background: #ffffff;
+  pointer-events: none;
+}
+
+/* Поле правки текста по двойному клику. */
+.gost-node-input {
+  position: relative;
+  width: 100%;
+  max-width: 160px;
+  padding: 2px 6px;
+  border: 1px solid #2563eb;
+  border-radius: 4px;
+  background: #ffffff;
+  color: inherit;
+  font: inherit;
+  text-align: center;
+  outline: none;
+}

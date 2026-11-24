@@ -4,8 +4,14 @@
 в docs/gost_19_701_90.md. Семантика алгоритма не проверяется:
 валидатор находит только синтаксические ошибки построения схемы.
 
-Комментарии (``data.comment``) не являются узлами или рёбрами графа
-и валидатором не проверяются.
+Типы ``comment`` и ``connector`` в текущей версии приложения не
+используются:
+* комментарий — визуальная аннотация, он исключён из всех проверок
+  (степень, достижимость, циклы);
+* соединитель остаётся в графе, чтобы не разрывать поток соседних
+  блоков, но правила степени к нему не применяются.
+
+Если такие узлы встретятся в старых схемах, ошибок из-за них не будет.
 """
 
 from collections.abc import Iterable
@@ -20,93 +26,24 @@ SINGLE_IN_SINGLE_OUT_TYPES = frozenset(
         "process",
         "io",
         "predefined",
-        "connector",
         "data",
         "loop_start",
         "loop_end",
     }
 )
 
-# Аннотации и служебные узлы: не участвуют в потоке управления,
-# поэтому проверки входов/выходов и достижимости к ним не применяются.
-# По ГОСТ 19.701-90 комментарий не является блоком алгоритма
-# (см. примечание для реализации в docs/gost_19_701_90.md).
-# "junction" — маркер-развилка на линии, чисто служебный элемент
-# холста: он стоит на ребре и не является символом схемы.
-ANNOTATION_TYPES = frozenset({"comment", "junction"})
-
 START = "start"
 END = "end"
 DECISION = "decision"
-JUNCTION = "junction"
+CONNECTOR = "connector"
+
+# Тип визуальной аннотации: не блок алгоритма, в проверках не участвует.
+COMMENT = "comment"
 
 # Метки цветов для обхода в глубину.
 WHITE = 0  # узел ещё не посещён
 GRAY = 1  # узел на текущем пути обхода
 BLACK = 2  # узел полностью обработан
-
-
-def _bridge_junctions(
-    valid_edges: list[tuple[str, str, dict[str, Any]]],
-    junction_ids: set[str],
-) -> list[tuple[str, str, dict[str, Any]]]:
-    """Убирает маркеры из графа, соединяя их входы с выходами напрямую.
-
-    Путь ``A -> маркер -> B`` превращается в ``A -> B``. Если из маркера
-    выходит несколько рёбер, вход соединяется с каждым из них — по
-    ГОСТ 4.3.1.1 одна линия от символа затем разветвляется.
-
-    Цепочки маркеров (``маркер -> маркер -> B``) раскрываются полностью,
-    поэтому в результате не остаётся ни одного маркера.
-
-    Исходное ребро сохраняется в третьем элементе кортежа: по нему
-    определяются id и подписи, которые видит пользователь.
-    """
-    children: dict[str, list[tuple[str, dict[str, Any]]]] = {}
-    for source, target, edge in valid_edges:
-        children.setdefault(source, []).append((target, edge))
-
-    def real_targets(marker: str) -> list[tuple[str, dict[str, Any]]]:
-        """Все не-маркерные узлы, достижимые от маркера."""
-        found: list[tuple[str, dict[str, Any]]] = []
-        stack: list[tuple[str, frozenset[str]]] = [(marker, frozenset({marker}))]
-
-        while stack:
-            node, visited = stack.pop()
-            for target, edge in children.get(node, []):
-                if target in junction_ids:
-                    # Защита от зацикливания на самих маркерах.
-                    if target in visited:
-                        continue
-                    stack.append((target, visited | {target}))
-                else:
-                    found.append((target, edge))
-
-        return found
-
-    bridged: list[tuple[str, str, dict[str, Any]]] = []
-    seen_pairs: set[tuple[str, str]] = set()
-
-    for source, target, edge in valid_edges:
-        # Маркер не может быть источником в очищенном графе: его
-        # входящие рёбра уже раскрыты через предшественников.
-        if source in junction_ids:
-            continue
-
-        targets = (
-            real_targets(target)
-            if target in junction_ids
-            else [(target, edge)]
-        )
-
-        for real_target, _original in targets:
-            key = (source, real_target)
-            if key in seen_pairs:
-                continue
-            seen_pairs.add(key)
-            bridged.append((source, real_target, edge))
-
-    return bridged
 
 
 def _error(code: str, message: str, element_id: str | None = None) -> dict[str, Any]:
@@ -327,6 +264,16 @@ def validate_schema(nodes: list, edges: list) -> list[dict]:
         node_ids.append(node_id)
         node_types[node_id] = _node_type(node)
 
+    # Комментарий — визуальная аннотация, а не блок алгоритма: он
+    # полностью исключается из проверок. Соединитель остаётся в графе
+    # (чтобы не разрывать поток), но правила степени к нему не
+    # применяются — его нет в SINGLE_IN_SINGLE_OUT_TYPES.
+    annotation_ids = {
+        node_id
+        for node_id in node_ids
+        if node_types[node_id] == COMMENT
+    }
+
     # --- Разбор рёбер, проверка 8 (висящие рёбра) ---------------------
     valid_edges: list[tuple[str, str, dict[str, Any]]] = []
 
@@ -367,50 +314,44 @@ def validate_schema(nodes: list, edges: list) -> list[dict]:
             )
             continue
 
+        # Ребро, касающееся комментария, в граф не входит: аннотация
+        # не создаёт потока управления.
+        if source in annotation_ids or target in annotation_ids:
+            continue
+
         valid_edges.append((source, target, edge))
 
     # Исходные рёбра нужны для подсчёта степеней: по ГОСТ 4.3.1.1
-    # у блока один выход — та линия, что идёт в маркер, даже если
-    # из маркера потом расходится несколько ветвей.
+    # у блока один выход — та линия, что идёт в приёмник.
     raw_edges = list(valid_edges)
 
-    # --- Очистка графа от маркеров-развилок ---------------------------
-    # Маркер стоит на линии и разветвляет поток. Для проверок
-    # достижимости и циклов он прозрачен: путь A -> маркер -> B
-    # считается путём A -> B, а если из маркера выходит несколько
-    # линий — от A идёт столько же путей.
-    junction_ids = {
-        node_id
-        for node_id in node_ids
-        if node_types[node_id] == JUNCTION
-    }
+    # Комментарии не участвуют в проверках: ни степень, ни достижимость,
+    # ни циклы. Соединитель остаётся участником графа, но без правил
+    # степени — он нужен, чтобы корректно считать поток соседних блоков.
+    checked_ids = [
+        node_id for node_id in node_ids if node_id not in annotation_ids
+    ]
 
-    bridged_edges = (
-        _bridge_junctions(valid_edges, junction_ids)
-        if junction_ids
-        else valid_edges
-    )
-
-    # В проверках участвуют только реальные блоки: маркеры из списка
-    # узлов исключены, их пути уже влиты в рёбра.
-    checked_ids = [node_id for node_id in node_ids if node_id not in junction_ids]
-
-    # Входы считаем по очищенному графу: у блока ровно один вход,
-    # сколько бы ветвей ни расходилось после маркера.
     incoming: dict[str, list[str]] = {node_id: [] for node_id in checked_ids}
-    for source, target, _ in bridged_edges:
+    for source, target, _ in valid_edges:
         incoming[target].append(source)
 
-    # Выходы — по исходным рёбрам (см. комментарий к raw_edges выше).
     outgoing: dict[str, list[str]] = {node_id: [] for node_id in checked_ids}
     for source, target, _ in raw_edges:
         if source in outgoing:
             outgoing[source].append(target)
 
-    # Граф для достижимости и циклов — только очищенный, без маркеров.
+    # Граф для достижимости и циклов.
     adjacency = _build_adjacency(
-        (source, target) for source, target, _ in bridged_edges
+        (source, target) for source, target, _ in valid_edges
     )
+
+    # --- Проверка направления связей убрана ---------------------------
+    # Геометрическая проверка (edge_direction) удалена: её нет в списке
+    # «Проверки, реализуемые валидатором» в docs/gost_19_701_90.md,
+    # и она давала ложные срабатывания при нестандартной, но корректной
+    # раскладке блоков. Поток алгоритма описывается связями, а не
+    # экранными координатами.
 
     # Обратные дуги ищутся до проверок степеней: они замыкают цикл
     # и не должны считаться «лишним» входом у блока, к которому ведут.
@@ -556,10 +497,10 @@ def validate_schema(nodes: list, edges: list) -> list[dict]:
     for node_id in checked_ids:
         if node_types[node_id] == START:
             continue
-        # Аннотации (комментарии) не являются блоками алгоритма
-        # и в потоке управления не участвуют — к ним требования
-        # достижимости не применяются.
-        if node_types[node_id] in ANNOTATION_TYPES:
+        # Соединитель не проверяется: он не участвует в потоке как
+        # блок алгоритма, поэтому требование достижимости к нему
+        # не применяется.
+        if node_types[node_id] == CONNECTOR:
             continue
         if node_id not in reachable:
             errors.append(

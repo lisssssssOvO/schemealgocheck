@@ -1,0 +1,224 @@
+/* === Toolbar: шапка и левая панель инструментов === */
+
+/*
+ * Шапка редактора (группировка кнопок, разделитель, кнопки истории)
+ * и левая колонка с фигурами: группы и миниатюры блоков.
+ */
+
+.editor-toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 210px;
+  flex-shrink: 0;
+  padding: 12px;
+  background: var(--color-surface);
+  border-right: 1px solid var(--color-border);
+  overflow-y: auto;
+}
+
+.toolbar-title {
+  margin: 0 0 6px;
+  font-size: 13px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--color-muted);
+}
+
+.tool-button {
+  padding: 8px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.15s, border-color 0.15s;
+}
+
+.tool-button:hover {
+  background: #f7f8fa;
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+}
+
+.toolbar-title--section {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--color-border);
+}
+
+/* Группа инструментов одного раздела ГОСТ. */
+.tool-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.tool-group--spaced {
+  margin-top: 14px;
+}
+
+.tool-group-title {
+  margin: 0 0 2px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #94a3b8;
+}
+
+/* Кнопки истории в шапке — квадратные, только иконка. */
+.button-icon {
+  width: 34px;
+  padding: 9px 0;
+  font-size: 16px;
+  line-height: 1;
+}
+
+/* --- Тип линии и группировка кнопок в шапке --- */
+
+.header-divider {
+  width: 1px;
+  align-self: stretch;
+  margin: 0 4px;
+  background: var(--color-border);
+}
+
+.header-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* --- Миниатюры фигур в панели --- */
+/* Кнопка сама выглядит как символ ГОСТ, подпись лежит внутри. */
+
+.tool-thumb {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 52px;
+  padding: 8px 12px;
+  border: none;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.2;
+  text-align: center;
+  cursor: pointer;
+  transition: transform 0.12s, filter 0.12s;
+}
+
+.tool-thumb:hover {
+  transform: translateY(-1px);
+  filter: drop-shadow(0 2px 4px rgba(37, 99, 235, 0.25));
+}
+
+.tool-thumb:active {
+  transform: translateY(0);
+}
+
+.tool-thumb:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+/* Форма-подложка миниатюры. */
+.tool-thumb-shape {
+  position: absolute;
+  inset: 4px 2px;
+  width: calc(100% - 4px);
+  height: calc(100% - 8px);
+  pointer-events: none;
+}
+
+.tool-thumb:hover .tool-thumb-shape {
+  stroke: var(--color-primary);
+}
+
+/* Подпись внутри миниатюры: поверх формы. */
+.tool-thumb-label {
+  position: relative;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+
+/* Терминатор в панели: та же CSS-форма, что и на холсте. */
+.tool-thumb-terminator {
+  position: absolute;
+  inset: 6px 2px;
+  border: 1.5px solid #334155;
+  border-radius: 20px;
+  pointer-events: none;
+}
+
+.tool-thumb:hover .tool-thumb-terminator {
+  border-color: var(--color-primary);
+}
+
+/* У ромба и круга подпись должна умещаться в узкой части фигуры. */
+.tool-thumb--decision .tool-thumb-label,
+.tool-thumb--connector .tool-thumb-label {
+  max-width: 72%;
+  font-size: 11px;
+}
+
+.tool-thumb--decision,
+.tool-thumb--connector {
+  min-height: 62px;
+}
+
+/* Круг и ромб нельзя растягивать по ширине панели: иначе окружность
+   превращается в эллипс, а ромб — в «сплюснутый» четырёхугольник.
+   Держим фигуру квадратной и центрируем. */
+.tool-thumb--connector .tool-thumb-shape,
+.tool-thumb--decision .tool-thumb-shape,
+.tool-thumb--loop_start .tool-thumb-shape,
+.tool-thumb--loop_end .tool-thumb-shape {
+  left: 50%;
+  width: 150px;
+  max-width: 88%;
+  transform: translateX(-50%);
+}
+
+/* Длинное название: «Предопределённый процесс».
+   Держим текст между внутренними линиями фигуры. */
+.tool-thumb--predefined {
+  min-height: 66px;
+}
+
+.tool-thumb--predefined .tool-thumb-label {
+  max-width: 54%;
+  font-size: 10px;
+  line-height: 1.15;
+  hyphens: auto;
+}
+
+.tool-thumb--predefined .tool-thumb-shape {
+  inset: 4px 0;
+  width: 100%;
+}
+
+/* Комментарий: скобка слева, подпись рядом с ней. */
+.tool-thumb--comment .tool-thumb-label {
+  max-width: 58%;
+  margin-left: 14%;
+  font-size: 10.5px;
+  text-align: left;
+  hyphens: auto;
+}
+
+.toolbar-hint {
+  margin: 10px 0 0;
+  font-size: 12px;
+  line-height: 1.35;
+}

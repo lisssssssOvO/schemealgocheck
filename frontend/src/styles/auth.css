@@ -1,0 +1,27 @@
+/* === Auth: вход и регистрация === */
+
+/*
+ * Экраны LoginPage и RegisterPage: форма по центру окна
+ * и подпись под ней.
+ */
+
+/* Экран входа и регистрации: форма по центру окна. */
+.auth-page {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100%;
+  padding: 32px 16px;
+}
+
+.auth-form {
+  width: 100%;
+  max-width: 380px;
+}
+
+.form-footer {
+  margin: 16px 0 0;
+  color: var(--color-muted);
+  font-size: 14px;
+  text-align: center;
+}

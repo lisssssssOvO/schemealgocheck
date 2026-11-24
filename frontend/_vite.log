@@ -1,0 +1,66 @@
+
+> schemealgocheck-frontend@0.0.0 dev
+> vite
+
+
+  [32m[1mVITE[22m v8.3.8[39m  [2mready in [0m[1m191[22m[2m[0m ms[22m
+
+  [32m➜[39m  [1mLocal[22m:   [36mhttp://localhost:[1m5173[22m/[39m
+[2m  [32m➜[39m  [1mNetwork[22m[2m: use [22m[1m--host[22m[2m to expose[22m
+[2m[32m  ➜[39m[22m[2m  press [22m[1mh + enter[22m[2m to show help[22m
+[2m21:25:20[22m [33m[1m[vite][22m[39m [33m[2m(client)[22m[39m [2m[console.warn] [22mReact Flow: It seems like you are hiding the attribution. Please only do this when you are subscribed to React Flow Pro: https://reactflow.dev/remove-attr
+You can ignore this warning if you are subscribed.
+[2m21:25:25[22m [33m[1m[vite][22m[39m [33m[2m(client)[22m[39m [2m[console.warn] [22m[React Flow]: The parent container needs a width and a height to render the graph. Help: https://reactflow.dev/error#004
+[2m21:25:25[22m [33m[1m[vite][22m[39m [33m[2m(client)[22m[39m [2m[console.warn] [22m[React Flow]: The parent container needs a width and a height to render the graph. Help: https://reactflow.dev/error#004
+[2m21:25:54[22m [33m[1m[vite][22m[39m [33m[2m(client)[22m[39m [2m[console.warn] [22mReact Flow: It seems like you are hiding the attribution. Please only do this when you are subscribed to React Flow Pro: https://reactflow.dev/remove-attr
+You can ignore this warning if you are subscribed.
+[2m21:26:01[22m [33m[1m[vite][22m[39m [33m[2m(client)[22m[39m [2m[console.warn] [22mReact Flow: It seems like you are hiding the attribution. Please only do this when you are subscribed to React Flow Pro: https://reactflow.dev/remove-attr
+You can ignore this warning if you are subscribed.
+[2m21:26:04[22m [33m[1m[vite][22m[39m [33m[2m(client)[22m[39m [2m[console.warn] [22m[React Flow]: The parent container needs a width and a height to render the graph. Help: https://reactflow.dev/error#004
+[2m21:26:04[22m [33m[1m[vite][22m[39m [33m[2m(client)[22m[39m [2m[console.warn] [22m[React Flow]: The parent container needs a width and a height to render the graph. Help: https://reactflow.dev/error#004
+[2m21:26:45[22m [33m[1m[vite][22m[39m [33m[2m(client)[22m[39m [2m[console.warn] [22mReact Flow: It seems like you are hiding the attribution. Please only do this when you are subscribed to React Flow Pro: https://reactflow.dev/remove-attr
+You can ignore this warning if you are subscribed.
+[2m21:26:52[22m [33m[1m[vite][22m[39m [33m[2m(client)[22m[39m [2m[console.warn] [22m[React Flow]: The parent container needs a width and a height to render the graph. Help: https://reactflow.dev/error#004
+[2m21:26:52[22m [33m[1m[vite][22m[39m [33m[2m(client)[22m[39m [2m[console.warn] [22m[React Flow]: The parent container needs a width and a height to render the graph. Help: https://reactflow.dev/error#004
+[2m21:27:17[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/pages/EditorPage.jsx[22m
+[2m21:27:25[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/pages/EditorPage.jsx[22m
+[2m21:27:39[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/pages/EditorPage.jsx[22m
+[2m21:27:47[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/styles/index.css[22m
+[2m21:28:23[22m [33m[1m[vite][22m[39m [33m[2m(client)[22m[39m [2m[console.warn] [22mReact Flow: It seems like you are hiding the attribution. Please only do this when you are subscribed to React Flow Pro: https://reactflow.dev/remove-attr
+You can ignore this warning if you are subscribed.
+[2m21:28:30[22m [33m[1m[vite][22m[39m [33m[2m(client)[22m[39m [2m[console.warn] [22m[React Flow]: The parent container needs a width and a height to render the graph. Help: https://reactflow.dev/error#004
+[2m21:28:30[22m [33m[1m[vite][22m[39m [33m[2m(client)[22m[39m [2m[console.warn] [22m[React Flow]: The parent container needs a width and a height to render the graph. Help: https://reactflow.dev/error#004
+[2m21:28:40[22m [33m[1m[vite][22m[39m [33m[2m(client)[22m[39m [2m[console.warn] [22mReact Flow: It seems like you are hiding the attribution. Please only do this when you are subscribed to React Flow Pro: https://reactflow.dev/remove-attr
+You can ignore this warning if you are subscribed.
+[2m21:28:44[22m [33m[1m[vite][22m[39m [33m[2m(client)[22m[39m [2m[console.warn] [22m[React Flow]: The parent container needs a width and a height to render the graph. Help: https://reactflow.dev/error#004
+[2m21:28:44[22m [33m[1m[vite][22m[39m [33m[2m(client)[22m[39m [2m[console.warn] [22m[React Flow]: The parent container needs a width and a height to render the graph. Help: https://reactflow.dev/error#004
+[2m21:29:08[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/styles/index.css[22m
+[2m21:29:24[22m [33m[1m[vite][22m[39m [33m[2m(client)[22m[39m [2m[console.warn] [22mReact Flow: It seems like you are hiding the attribution. Please only do this when you are subscribed to React Flow Pro: https://reactflow.dev/remove-attr
+You can ignore this warning if you are subscribed.
+[2m21:29:31[22m [33m[1m[vite][22m[39m [33m[2m(client)[22m[39m [2m[console.warn] [22m[React Flow]: The parent container needs a width and a height to render the graph. Help: https://reactflow.dev/error#004
+[2m21:29:31[22m [33m[1m[vite][22m[39m [33m[2m(client)[22m[39m [2m[console.warn] [22m[React Flow]: The parent container needs a width and a height to render the graph. Help: https://reactflow.dev/error#004
+[2m21:29:47[22m [33m[1m[vite][22m[39m [33m[2m(client)[22m[39m [2m[console.warn] [22mReact Flow: It seems like you are hiding the attribution. Please only do this when you are subscribed to React Flow Pro: https://reactflow.dev/remove-attr
+You can ignore this warning if you are subscribed.
+[2m21:29:54[22m [33m[1m[vite][22m[39m [33m[2m(client)[22m[39m [2m[console.warn] [22m[React Flow]: The parent container needs a width and a height to render the graph. Help: https://reactflow.dev/error#004
+[2m21:29:54[22m [33m[1m[vite][22m[39m [33m[2m(client)[22m[39m [2m[console.warn] [22m[React Flow]: The parent container needs a width and a height to render the graph. Help: https://reactflow.dev/error#004
+[2m21:30:06[22m [33m[1m[vite][22m[39m [33m[2m(client)[22m[39m [2m[console.warn] [22mReact Flow: It seems like you are hiding the attribution. Please only do this when you are subscribed to React Flow Pro: https://reactflow.dev/remove-attr
+You can ignore this warning if you are subscribed.
+[2m21:30:13[22m [33m[1m[vite][22m[39m [33m[2m(client)[22m[39m [2m[console.warn] [22m[React Flow]: The parent container needs a width and a height to render the graph. Help: https://reactflow.dev/error#004
+[2m21:30:13[22m [33m[1m[vite][22m[39m [33m[2m(client)[22m[39m [2m[console.warn] [22m[React Flow]: The parent container needs a width and a height to render the graph. Help: https://reactflow.dev/error#004
+[2m21:30:25[22m [33m[1m[vite][22m[39m [33m[2m(client)[22m[39m [2m[console.warn] [22mReact Flow: It seems like you are hiding the attribution. Please only do this when you are subscribed to React Flow Pro: https://reactflow.dev/remove-attr
+You can ignore this warning if you are subscribed.
+[2m21:30:29[22m [33m[1m[vite][22m[39m [33m[2m(client)[22m[39m [2m[console.warn] [22m[React Flow]: The parent container needs a width and a height to render the graph. Help: https://reactflow.dev/error#004
+[2m21:30:29[22m [33m[1m[vite][22m[39m [33m[2m(client)[22m[39m [2m[console.warn] [22m[React Flow]: The parent container needs a width and a height to render the graph. Help: https://reactflow.dev/error#004
+[2m21:30:40[22m [33m[1m[vite][22m[39m [33m[2m(client)[22m[39m [2m[console.warn] [22mReact Flow: It seems like you are hiding the attribution. Please only do this when you are subscribed to React Flow Pro: https://reactflow.dev/remove-attr
+You can ignore this warning if you are subscribed.
+[2m21:30:47[22m [33m[1m[vite][22m[39m [33m[2m(client)[22m[39m [2m[console.warn] [22m[React Flow]: The parent container needs a width and a height to render the graph. Help: https://reactflow.dev/error#004
+[2m21:30:47[22m [33m[1m[vite][22m[39m [33m[2m(client)[22m[39m [2m[console.warn] [22m[React Flow]: The parent container needs a width and a height to render the graph. Help: https://reactflow.dev/error#004
+[2m21:31:24[22m [33m[1m[vite][22m[39m [33m[2m(client)[22m[39m [2m[console.warn] [22mReact Flow: It seems like you are hiding the attribution. Please only do this when you are subscribed to React Flow Pro: https://reactflow.dev/remove-attr
+You can ignore this warning if you are subscribed.
+[2m21:31:33[22m [33m[1m[vite][22m[39m [33m[2m(client)[22m[39m [2m[console.warn] [22mReact Flow: It seems like you are hiding the attribution. Please only do this when you are subscribed to React Flow Pro: https://reactflow.dev/remove-attr
+You can ignore this warning if you are subscribed.
+[2m21:31:37[22m [33m[1m[vite][22m[39m [33m[2m(client)[22m[39m [2m[console.warn] [22mPlease use `getNodesBounds` from `useReactFlow`/`useSvelteFlow` hook to ensure correct values for sub flows. If not possible, you have to provide a nodeLookup to support sub flows.
+[2m21:31:42[22m [33m[1m[vite][22m[39m [33m[2m(client)[22m[39m [2m[console.warn] [22mReact Flow: It seems like you are hiding the attribution. Please only do this when you are subscribed to React Flow Pro: https://reactflow.dev/remove-attr
+You can ignore this warning if you are subscribed.
+[2m21:31:45[22m [33m[1m[vite][22m[39m [33m[2m(client)[22m[39m [2m[console.warn] [22m[React Flow]: The parent container needs a width and a height to render the graph. Help: https://reactflow.dev/error#004
+[2m21:31:45[22m [33m[1m[vite][22m[39m [33m[2m(client)[22m[39m [2m[console.warn] [22m[React Flow]: The parent container needs a width and a height to render the graph. Help: https://reactflow.dev/error#004
