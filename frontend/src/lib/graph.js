@@ -40,7 +40,14 @@ export const NODE_SIZES = {
   decision: { width: 150, height: 96 },
   start: { width: 150, height: 64 },
   end: { width: 150, height: 64 },
+  // Общий терминатор: та же форма «стадиона», что у start/end.
+  terminator: { width: 150, height: 64 },
   connector: { width: 64, height: 64 },
+  // Границы цикла несут два поля («Имя цикла» и «Условие»).
+  // Блок чуть выше процесса, чтобы подписи полей читались,
+  // но заметно компактнее прежних 190×120.
+  loop_start: { width: 150, height: 84 },
+  loop_end: { width: 150, height: 84 },
 }
 
 /** Размер блока указанного типа (ширина и высота). */
@@ -66,11 +73,16 @@ export function defaultNodeWidth(type) {
 /**
  * По ГОСТ фигура сама по себе обозначает функцию, поэтому при
  * добавлении на холст блок остаётся пустым — текст вписывает
- * пользователь. Исключение только для терминаторов.
+ * пользователь.
+ *
+ * Терминатор тоже добавляется пустым: роль блока («Начало» или
+ * «Конец») пользователь задаёт сам, а валидатор определяет её по
+ * надписи. Явные типы start и end сохранены для старых схем.
  */
 export const DEFAULT_LABELS = {
   start: 'Начало',
   end: 'Конец',
+  terminator: '',
 }
 
 // --- Создание узлов --------------------------------------------------
@@ -117,6 +129,7 @@ export function stripHandlers(nodes, edges) {
         onLabelChange,
         onInteractionStart,
         onInteractionEnd,
+        onDataChange,
         ...cleanData
       } = data ?? {}
       return { ...rest, data: cleanData }

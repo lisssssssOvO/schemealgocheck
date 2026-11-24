@@ -91,6 +91,75 @@
   padding: 12px 28px;
 }
 
+/* Границы цикла несут два поля-реквизита. Блок компактный (150×84),
+   поэтому отступы уменьшены: иначе поля не помещаются между
+   срезанными углами фигуры. */
+.gost-node--with-fields {
+  flex-direction: column;
+  justify-content: center;
+  gap: 1px;
+  min-height: 84px;
+  padding: 6px 16px;
+}
+
+/* Текст в таком блоке — только подпись, без растягивания. */
+.gost-node--with-fields .gost-node-text,
+.gost-node--with-fields .gost-node-input {
+  flex: none;
+  font-size: 11px;
+  line-height: 1.1;
+}
+
+/* Контейнер полей: два поля в одну колонку. */
+.gost-node-fields {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  max-width: 100%;
+}
+
+.gost-node-field {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.gost-node-field-label {
+  flex: 0 0 auto;
+  font-size: 9px;
+  line-height: 1.1;
+  color: var(--color-muted);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.gost-node-field-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: 100%;
+  padding: 0 3px;
+  border: 1px solid var(--color-border);
+  border-radius: 3px;
+  background: #ffffff;
+  color: var(--color-text);
+  font: inherit;
+  font-size: 10px;
+  line-height: 1.2;
+  text-align: left;
+  outline: none;
+}
+
+.gost-node-field-input:hover {
+  border-color: #c4cad2;
+}
+
+.gost-node-field-input:focus {
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.15);
+}
+
 /* Комментарий: текст начинается правее вертикальной линии скобки
    и ниже верхней полки, чтобы не перекрывать контур.
    Скобка в SVG занимает первые ~28% ширины и полки сверху/снизу. */
@@ -149,6 +218,14 @@
   max-width: 100%;
   max-height: 100%;
   overflow: hidden;
+}
+
+/* Подсказка в пустом терминаторе: текст светлее обычного, чтобы
+   блок не выглядел заполненным. */
+.gost-node-text--placeholder {
+  color: #94a3b8;
+  font-style: italic;
+  font-size: 12px;
 }
 
 /* --- Точки соединения (Handle) --- */

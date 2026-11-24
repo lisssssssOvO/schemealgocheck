@@ -11,24 +11,28 @@
 * соединитель остаётся в графе, чтобы не разрывать поток соседних
   блоков, но правила степени к нему не применяются.
 
+Блоки «начало» и «конец» могут приходить как один тип ``terminator``:
+роль определяется по тексту внутри блока (см. ``_terminator_role``).
+
 Если такие узлы встретятся в старых схемах, ошибок из-за них не будет.
 """
 
 from collections.abc import Iterable
 from typing import Any
 
-# Типы узлов, у которых ровно один вход и ровно один выход.
-# Правило 5 из документа. Кроме основных символов процесса сюда
-# входят «Данные» (раздел 3) и обе части «Границ цикла» (раздел 4):
-# у них тоже линейное участие в потоке.
+# Типы узлов, у которых проверяется степень участия в потоке.
+# По ГОСТ 4.2.3 ветви могут сходиться, поэтому входов может быть
+# несколько; выход же у линейного блока всегда один.
+#
+# «Границы цикла» (loop_start / loop_end) сюда пока не входят:
+# для них будут отдельные проверки, а общее правило степени к ним
+# временно не применяется.
 SINGLE_IN_SINGLE_OUT_TYPES = frozenset(
     {
         "process",
         "io",
         "predefined",
         "data",
-        "loop_start",
-        "loop_end",
     }
 )
 
@@ -37,8 +41,23 @@ END = "end"
 DECISION = "decision"
 CONNECTOR = "connector"
 
+# Границы цикла: пара блоков, ограничивающая тело цикла.
+LOOP_START = "loop_start"
+LOOP_END = "loop_end"
+LOOP_TYPES = frozenset({LOOP_START, LOOP_END})
+
 # Тип визуальной аннотации: не блок алгоритма, в проверках не участвует.
 COMMENT = "comment"
+
+# Единый тип для блоков «начало» и «конец»: роль задаётся текстом.
+TERMINATOR = "terminator"
+
+# Роль терминатора, которую не удалось определить по тексту.
+INVALID_TERMINATOR = "invalid_terminator"
+
+# Слова, по которым распознаётся роль терминатора (без учёта регистра).
+TERMINATOR_START_WORDS = ("начало", "start")
+TERMINATOR_END_WORDS = ("конец", "end")
 
 # Метки цветов для обхода в глубину.
 WHITE = 0  # узел ещё не посещён
@@ -87,6 +106,175 @@ def _node_type(node: Any) -> str | None:
     if raw is None or str(raw) in ("", "gost", "default"):
         return None
     return str(raw)
+
+
+def _node_text(node: Any) -> str:
+    """Достаёт текст внутри блока.
+
+    Холст хранит подпись в ``data.label``; встречаются также
+    ``data.text`` и ``text``. Значение приводится к строке и
+    обрезается по краям.
+    """
+    if not isinstance(node, dict):
+        return ""
+
+    data = node.get("data")
+    if isinstance(data, dict):
+        for key in ("label", "text"):
+            raw = data.get(key)
+            if raw is not None and str(raw).strip() != "":
+                return str(raw).strip()
+
+    raw = node.get("text")
+    if raw is not None:
+        return str(raw).strip()
+
+    return ""
+
+
+def _terminator_role(node: Any) -> str | None:
+    """Определяет роль блока-терминатора по тексту внутри.
+
+    Блоки «начало» и «конец» рисуются одинаково, различаются только
+    надписью. Поэтому тип ``terminator`` уточняется по тексту:
+
+    * «начало» / «start» → ``start``;
+    * «конец» / «end» → ``end``;
+    * иначе → ``None`` (роль не определена, будет ошибка).
+
+    Сравнение нечувствительно к регистру.
+    """
+    text = _node_text(node).lower()
+    if not text:
+        return None
+
+    if any(word in text for word in TERMINATOR_START_WORDS):
+        return START
+    if any(word in text for word in TERMINATOR_END_WORDS):
+        return END
+    return None
+
+
+def _node_data_str(node: Any, key: str) -> str:
+    """Достаёт строковое поле из ``data`` узла (пустое, если нет)."""
+    if not isinstance(node, dict):
+        return ""
+    data = node.get("data")
+    if not isinstance(data, dict):
+        return ""
+    raw = data.get(key)
+    if raw is None:
+        return ""
+    return str(raw).strip()
+
+
+def _loop_name(node: Any) -> str:
+    """Имя цикла из ``data.loopName``."""
+    return _node_data_str(node, "loopName")
+
+
+def _loop_condition(node: Any) -> str:
+    """Условие цикла из ``data.condition``."""
+    return _node_data_str(node, "condition")
+
+
+def _reachable_set(
+    roots: Iterable[str],
+    adjacency: dict[str, list[str]],
+) -> set[str]:
+    """Множество узлов, достижимых из ``roots`` (обход в глубину)."""
+    visited: set[str] = set()
+    stack = [root for root in roots if root]
+
+    while stack:
+        node = stack.pop()
+        if node in visited:
+            continue
+        visited.add(node)
+        stack.extend(adjacency.get(node, []))
+
+    return visited
+
+
+def _loop_bodies(
+    loop_starts: list[str],
+    loop_ends: list[str],
+    adjacency: dict[str, list[str]],
+    start_to_end: dict[str, str],
+) -> dict[str, set[str]]:
+    """Тело каждого цикла: узлы между его loop_start и loop_end.
+
+    Тело — это пересечение двух множеств:
+
+    * узлы, достижимые из ``loop_start``;
+    * узлы, из которых достижим ``loop_end`` этой же пары.
+
+    Такой подход отсекает всё, что лежит «в обход» цикла: узел, до
+    которого можно дойти от начала, но из которого нельзя прийти к
+    концу, телом не является. Именно это позволяет заметить побег
+    наружу — ребро из тела к такому узлу.
+
+    Границы вложенных циклов в тело входят: они часть внешнего тела.
+    Свой ``loop_end`` в тело не включается — он закрывает цикл.
+    """
+    # Обратный граф: от конца цикла поднимаемся к его предшественникам.
+    reverse: dict[str, list[str]] = {}
+    for source, targets in adjacency.items():
+        for target in targets:
+            reverse.setdefault(target, []).append(source)
+
+    bodies: dict[str, set[str]] = {}
+
+    for start in loop_starts:
+        end = start_to_end.get(start)
+
+        from_start = _reachable_set([start], adjacency)
+        if end is None:
+            bodies[start] = from_start
+            continue
+
+        to_end = _reachable_set([end], reverse)
+        body = from_start & to_end
+        body.discard(end)
+        bodies[start] = body
+
+    return bodies
+
+
+def _loop_pairs(
+    loop_starts: list[str],
+    loop_ends: list[str],
+    loop_names: dict[str, str],
+    adjacency: dict[str, list[str]],
+) -> tuple[dict[str, str], dict[str, str]]:
+    """Сопоставляет loop_start и loop_end по имени.
+
+    Возвращает две карты: ``start -> end`` и ``end -> start``.
+    Пары строятся только по совпадающему непустому имени; при
+    дубликатах имени берётся первая подходящая концевая граница.
+    """
+    start_to_end: dict[str, str] = {}
+    end_to_start: dict[str, str] = {}
+
+    ends_by_name: dict[str, list[str]] = {}
+    for end in loop_ends:
+        name = loop_names.get(end, "")
+        if name:
+            ends_by_name.setdefault(name, []).append(end)
+
+    for start in loop_starts:
+        name = loop_names.get(start, "")
+        if not name:
+            continue
+        candidates = ends_by_name.get(name, [])
+        for end in candidates:
+            if end in end_to_start:
+                continue
+            start_to_end[start] = end
+            end_to_start[end] = start
+            break
+
+    return start_to_end, end_to_start
 
 
 def _edge_id(edge: dict[str, Any]) -> str | None:
@@ -256,13 +444,41 @@ def validate_schema(nodes: list, edges: list) -> list[dict]:
     # --- Разбор узлов -------------------------------------------------
     node_ids: list[str] = []
     node_types: dict[str, str | None] = {}
+    # Терминаторы, у которых роль по тексту определить не удалось.
+    invalid_terminators: list[str] = []
 
     for node in nodes:
         node_id = _node_id(node)
-        if node_id is None or node_id in node_types:
+        if node_id is None:
             continue
+
+        # Дубликат id — ошибка схемы. Раньше такой узел молча
+        # отбрасывался, и часть графа просто исчезала из проверок.
+        if node_id in node_types:
+            errors.append(
+                _error(
+                    "duplicate_id",
+                    f"Идентификатор «{node_id}» встречается у нескольких "
+                    "блоков: id должен быть уникальным",
+                    node_id,
+                )
+            )
+            continue
+
         node_ids.append(node_id)
-        node_types[node_id] = _node_type(node)
+
+        node_type = _node_type(node)
+        # Блоки «начало» и «конец» приходят как один тип terminator:
+        # роль уточняется по надписи внутри блока.
+        if node_type == TERMINATOR:
+            role = _terminator_role(node)
+            if role is None:
+                invalid_terminators.append(node_id)
+                node_types[node_id] = INVALID_TERMINATOR
+            else:
+                node_types[node_id] = role
+        else:
+            node_types[node_id] = node_type
 
     # Комментарий — визуальная аннотация, а не блок алгоритма: он
     # полностью исключается из проверок. Соединитель остаётся в графе
@@ -273,6 +489,18 @@ def validate_schema(nodes: list, edges: list) -> list[dict]:
         for node_id in node_ids
         if node_types[node_id] == COMMENT
     }
+
+    # Данные границ цикла: имена и условия лежат в data узла.
+    loop_names: dict[str, str] = {}
+    loop_conditions: dict[str, str] = {}
+    for node in nodes:
+        node_id = _node_id(node)
+        if node_id is None or node_id not in node_types:
+            continue
+        if node_types[node_id] not in LOOP_TYPES:
+            continue
+        loop_names[node_id] = _loop_name(node)
+        loop_conditions[node_id] = _loop_condition(node)
 
     # --- Разбор рёбер, проверка 8 (висящие рёбра) ---------------------
     valid_edges: list[tuple[str, str, dict[str, Any]]] = []
@@ -378,6 +606,21 @@ def validate_schema(nodes: list, edges: list) -> list[dict]:
     starts = [nid for nid in checked_ids if node_types[nid] == START]
     ends = [nid for nid in checked_ids if node_types[nid] == END]
 
+    # Некорректный терминатор: тип terminator, но надпись не сообщает,
+    # начало это или конец. Без этого блок не попал бы ни в starts,
+    # ни в ends, и схема получила бы невнятное «нет блока начало».
+    for node_id in invalid_terminators:
+        if node_id not in checked_ids:
+            continue
+        errors.append(
+            _error(
+                "invalid_terminator",
+                "Не удалось определить роль терминатора: подпишите блок "
+                "«Начало» или «Конец»",
+                node_id,
+            )
+        )
+
     if not starts:
         errors.append(
             _error("start_missing", "В схеме нет блока «начало»", None)
@@ -419,50 +662,95 @@ def validate_schema(nodes: list, edges: list) -> list[dict]:
                 )
             )
 
-    # --- Проверка 5: ровно один вход и один выход ---------------------
+    # --- Проверка 5: степень участия в потоке -------------------------
+    # По ГОСТ 4.2.3 ветви могут сходиться, поэтому входов может быть
+    # несколько. Значит, типичная ошибка — неправильное число ВЫХОДОВ,
+    # и тексты ниже сформулированы именно про них.
+    #
+    # Требования к выходам:
+    # * decision — минимум две ветви;
+    # * линейные блоки — ровно один выход.
+    #
     # Вход считается без обратных дуг (см. ordinary_incoming выше).
-    # Проверка распространяется и на символы данных, и на
-    # специфические символы процесса: у них тоже линейное участие
-    # в потоке — один вход, один выход.
     for node_id in checked_ids:
-        if node_types[node_id] not in SINGLE_IN_SINGLE_OUT_TYPES:
+        node_type = node_types[node_id]
+
+        if node_type == DECISION:
+            out_ok = len(outgoing[node_id]) >= 2
+            out_required = "не меньше двух исходящих ветвей"
+        elif node_type in SINGLE_IN_SINGLE_OUT_TYPES:
+            out_ok = len(outgoing[node_id]) == 1
+            out_required = "ровно одно исходящее ребро"
+        else:
             continue
 
         in_count = len(ordinary_incoming[node_id])
         out_count = len(outgoing[node_id])
-        if in_count != 1 or out_count != 1:
+
+        # Входов не может быть ноль: блок выпал бы из потока.
+        if in_count < 1:
             errors.append(
                 _error(
                     "node_degree",
-                    "У блока должно быть ровно одно входящее и ровно одно "
-                    f"исходящее ребро, а найдено {in_count} и {out_count}",
+                    "У блока нет входящих связей, а должно быть не меньше одного",
+                    node_id,
+                )
+            )
+            continue
+
+        if not out_ok:
+            errors.append(
+                _error(
+                    "node_degree",
+                    f"У блока должно быть {out_required}, "
+                    f"а найдено {out_count}",
                     node_id,
                 )
             )
 
-    # --- Проверка 6: у decision один вход и минимум два выхода --------
+    # --- Проверка 6: вход блока «решение» -----------------------------
+    # К «решению» тоже может вести несколько стрелок: ветви сходятся.
     for node_id in checked_ids:
         if node_types[node_id] != DECISION:
             continue
 
         in_count = len(ordinary_incoming[node_id])
-        out_count = len(outgoing[node_id])
 
-        if in_count != 1:
+        if in_count < 1:
             errors.append(
                 _error(
                     "decision_incoming",
-                    "У блока «решение» должно быть ровно одно входящее "
-                    f"ребро, а найдено {in_count}",
+                    "У блока «решение» должно быть не меньше одного "
+                    f"входящего ребра, а найдено {in_count}",
                     node_id,
                 )
             )
-        if out_count < 2:
+
+    # --- Проверка 6б: степень границ цикла ----------------------------
+    # У loop_start и loop_end входов может быть несколько (ветви
+    # сходятся), но выход всегда один.
+    for node_id in checked_ids:
+        if node_types[node_id] not in LOOP_TYPES:
+            continue
+
+        in_count = len(ordinary_incoming[node_id])
+        out_count = len(outgoing[node_id])
+
+        if in_count < 1:
             errors.append(
                 _error(
-                    "decision_outgoing",
-                    "У блока «решение» должно быть не меньше двух исходящих "
-                    f"рёбер, а найдено {out_count}",
+                    "node_degree",
+                    "У границы цикла нет входящих связей, "
+                    "а должно быть не меньше одного",
+                    node_id,
+                )
+            )
+        if out_count != 1:
+            errors.append(
+                _error(
+                    "node_degree",
+                    "У границы цикла должно быть ровно одно исходящее ребро, "
+                    f"а найдено {out_count}",
                     node_id,
                 )
             )
@@ -501,6 +789,10 @@ def validate_schema(nodes: list, edges: list) -> list[dict]:
         # блок алгоритма, поэтому требование достижимости к нему
         # не применяется.
         if node_types[node_id] == CONNECTOR:
+            continue
+        # Некорректный терминатор уже дал свою ошибку: дополнительно
+        # ругаться на его недостижимость было бы шумом.
+        if node_types[node_id] == INVALID_TERMINATOR:
             continue
         if node_id not in reachable:
             errors.append(
@@ -557,4 +849,228 @@ def validate_schema(nodes: list, edges: list) -> list[dict]:
                 )
             )
 
+    # --- Проверки 14–18: циклы с границами (loop_start / loop_end) ----
+    _validate_loops(
+        errors,
+        checked_ids,
+        node_types,
+        loop_names,
+        loop_conditions,
+        adjacency,
+        outgoing,
+        raw_edges,
+    )
+
     return errors
+
+
+def _validate_loops(
+    errors: list[dict[str, Any]],
+    checked_ids: list[str],
+    node_types: dict[str, str | None],
+    loop_names: dict[str, str],
+    loop_conditions: dict[str, str],
+    adjacency: dict[str, list[str]],
+    outgoing: dict[str, list[str]],
+    raw_edges: list[tuple[str, str, dict[str, Any]]],
+) -> None:
+    """Проверки парности, имени, условия, вложенности и изоляции циклов.
+
+    Цикл на схеме обозначается парой блоков: ``loop_start`` открывает
+    тело, ``loop_end`` закрывает. Пара связывается по имени
+    (``data.loopName``), поэтому имя — обязательный реквизит обоих
+    блоков.
+    """
+    loop_starts = [
+        nid for nid in checked_ids if node_types[nid] == LOOP_START
+    ]
+    loop_ends = [nid for nid in checked_ids if node_types[nid] == LOOP_END]
+
+    if not loop_starts and not loop_ends:
+        return
+
+    # --- 1. Имя цикла -------------------------------------------------
+    # Имя должно быть у обеих границ и совпадать у парных блоков.
+    for node_id in loop_starts + loop_ends:
+        if not loop_names.get(node_id):
+            errors.append(
+                _error(
+                    "loop_name_mismatch",
+                    "У границы цикла не указано имя: заполните поле "
+                    "«Имя цикла», чтобы связать начало и конец",
+                    node_id,
+                )
+            )
+
+    # --- 2. Условие цикла ---------------------------------------------
+    # Условие задаётся ровно в одном месте пары: либо у начала, либо
+    # у конца. Оно обязательно, но дублировать его нельзя — иначе
+    # непонятно, какое из двух значений считать рабочим.
+    start_to_end, end_to_start = _loop_pairs(
+        loop_starts, loop_ends, loop_names, adjacency
+    )
+
+    for start, end in start_to_end.items():
+        start_condition = loop_conditions.get(start, "")
+        end_condition = loop_conditions.get(end, "")
+
+        if not start_condition and not end_condition:
+            errors.append(
+                _error(
+                    "loop_condition_missing",
+                    "У цикла не задано условие: заполните поле «Условие» "
+                    "у начала или у конца цикла",
+                    start,
+                )
+            )
+        elif start_condition and end_condition:
+            errors.append(
+                _error(
+                    "loop_condition_duplicate",
+                    "Условие цикла должно быть указано только в одном "
+                    "из блоков (начало или конец)",
+                    start,
+                )
+            )
+
+    # --- 3. Парность --------------------------------------------------
+    for start in loop_starts:
+        if start not in start_to_end:
+            errors.append(
+                _error(
+                    "unmatched_loop_start",
+                    "У начала цикла нет парного «Конца цикла» с тем же именем",
+                    start,
+                )
+            )
+
+    for end in loop_ends:
+        if end not in end_to_start:
+            errors.append(
+                _error(
+                    "unmatched_loop_end",
+                    "У конца цикла нет парного «Начала цикла» с тем же именем",
+                    end,
+                )
+            )
+
+    # Имена парных блоков должны совпадать — иначе это разные циклы.
+    for start, end in start_to_end.items():
+        if loop_names.get(start) != loop_names.get(end):
+            errors.append(
+                _error(
+                    "loop_name_mismatch",
+                    "Имена начала и конца цикла не совпадают: "
+                    f"«{loop_names.get(start, '')}» и "
+                    f"«{loop_names.get(end, '')}»",
+                    start,
+                )
+            )
+
+    # Непарные границы с непустым именем: имя есть, но пары нет.
+    # Это тоже рассогласование имени, а не только отсутствие пары.
+    for start in loop_starts:
+        if start in start_to_end:
+            continue
+        name = loop_names.get(start, "")
+        if name and name not in {loop_names.get(e, "") for e in loop_ends}:
+            errors.append(
+                _error(
+                    "loop_name_mismatch",
+                    f"Имя цикла «{name}» не совпадает ни с одной границей: "
+                    "проверьте поле «Имя цикла» у начала и конца",
+                    start,
+                )
+            )
+
+    for end in loop_ends:
+        if end in end_to_start:
+            continue
+        name = loop_names.get(end, "")
+        if name and name not in {loop_names.get(s, "") for s in loop_starts}:
+            errors.append(
+                _error(
+                    "loop_name_mismatch",
+                    f"Имя цикла «{name}» не совпадает ни с одной границей: "
+                    "проверьте поле «Имя цикла» у начала и конца",
+                    end,
+                )
+            )
+
+    # --- 4. Вложенность -----------------------------------------------
+    # Циклы вкладываются как скобки: либо не пересекаются, либо один
+    # целиком внутри другого. Частичное пересечение — ошибка.
+    bodies = _loop_bodies(loop_starts, loop_ends, adjacency, start_to_end)
+    ordered = [s for s in loop_starts if bodies.get(s)]
+
+    for index, first in enumerate(ordered):
+        first_body = bodies[first]
+        for second in ordered[index + 1 :]:
+            second_body = bodies[second]
+            common = first_body & second_body
+            if not common:
+                continue
+            # Полное вложение в любую сторону допустимо.
+            if first_body <= second_body or second_body <= first_body:
+                continue
+            errors.append(
+                _error(
+                    "improper_loop_nesting",
+                    "Циклы пересекаются частично: «"
+                    + loop_names.get(first, first)
+                    + "» и «"
+                    + loop_names.get(second, second)
+                    + "». Один цикл должен целиком лежать внутри другого",
+                    first,
+                )
+            )
+
+    # --- 5. Тело цикла не пустое --------------------------------------
+    # Между началом и концом должен быть хотя бы один блок. Прямая
+    # связь loop_start -> loop_end означает цикл без операций.
+    for start, end in start_to_end.items():
+        body = bodies.get(start, set())
+        # Тело без самого начала и без границы цикла — это блоки
+        # внутри. Если их нет, цикл ничего не делает.
+        inner = {nid for nid in body if nid != start}
+        if not inner:
+            errors.append(
+                _error(
+                    "empty_loop_body",
+                    "Тело цикла «"
+                    + loop_names.get(start, start)
+                    + "» пустое: добавьте хотя бы один блок между "
+                    "началом и концом цикла",
+                    start,
+                )
+            )
+
+    # --- 6. Изоляция тела цикла ---------------------------------------
+    # Из тела можно выйти только через собственный loop_end. Перехода
+    # на границу другого цикла здесь быть не может: всё, что лежит
+    # внутри проверяемого тела (в том числе границы вложенных циклов),
+    # уже покрыто условием `target in body`. Поэтому стрелка блока из
+    # тела «a» к loop_end «b» — внешнего, соседнего или вложенного —
+    # остаётся побегом.
+    #
+    # Раньше здесь стояла общая поблажка `target in loop_bounds`, и
+    # блок из одного цикла мог безнаказанно вести к концу другого.
+    for start, end in start_to_end.items():
+        body = bodies.get(start, set())
+        if not body:
+            continue
+
+        for node_id in body:
+            for target in outgoing.get(node_id, []):
+                if target in body or target == end:
+                    continue
+                errors.append(
+                    _error(
+                        "loop_escape",
+                        "Из тела цикла «"
+                        + loop_names.get(start, start)
+                        + "» есть выход наружу: уберите связь или "
+                        "перенаправьте её через конец цикла",
+                        node_id,
+                    )
+                )

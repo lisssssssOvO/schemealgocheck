@@ -6,17 +6,24 @@ import BaseNode from './BaseNode.jsx'
  * Форма: скруглённый прямоугольник («стадион»), но не овал.
  * Скругление задаётся в CSS-классе .gost-node--start/--end,
  * потому что SVG-радиус при растягивании превратился бы в эллипс.
+ *
+ * Тип `terminator` — общая фигура без предопределённой роли: текст
+ * вписывает пользователь, а валидатор по нему определяет, начало
+ * это или конец. Пока текст пуст, блок показывается как «начало»
+ * по форме, но роль у него не задана.
  */
 export default function TerminatorNode(props) {
-  // Имя модификатора берём из данных: терминатор обслуживает два типа,
-  // и CSS-классы у них разные (--start и --end).
-  const modifier = props.data?.nodeType === 'end' ? 'end' : 'start'
+  // Имя модификатора берём из данных: терминатор обслуживает три типа,
+  // но CSS-классы есть только для --start и --end.
+  const nodeType = props.data?.nodeType
+  const modifier = nodeType === 'end' ? 'end' : 'start'
 
   return (
     <BaseNode
       {...props}
       shapeType="start"
       modifier={modifier}
+      labelPlaceholder="Начало или Конец"
     />
   )
 }

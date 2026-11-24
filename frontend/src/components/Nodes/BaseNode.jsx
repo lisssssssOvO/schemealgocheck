@@ -15,6 +15,10 @@ import ShapeSvg from './NodeShape.jsx'
  * - при выделении показывается рамка изменения размера;
  * - точки соединения: вход сверху, выход снизу. Блокам с ветвлением
  *   (решение) дополнительно доступны боковые выходы.
+ *
+ * Границы цикла (loop_start / loop_end) дополнительно принимают
+ * два поля: имя цикла и условие. Они хранятся в data.loopName и
+ * data.condition и проверяются валидатором.
  */
 
 /** Углы, за которые блок можно растянуть. */
@@ -23,6 +27,12 @@ const RESIZE_CORNERS = ['top-left', 'top-right', 'bottom-left', 'bottom-right']
 /** Стороны: только визуальная рамка, без ручек по центру. */
 const RESIZE_SIDES = ['top', 'right', 'bottom', 'left']
 
+/**
+ * Поля-реквизиты блока.
+ *
+ * Обычный блок правит только подпись (label). Граница цикла
+ * дополнительно хранит имя и условие в собственных полях.
+ */
 export default function BaseNode({
   id,
   data,
@@ -30,6 +40,9 @@ export default function BaseNode({
   shapeType,
   modifier,
   sideOutputs = false,
+  labelPlaceholder = '',
+  /** Показывать поля «Имя цикла» и «Условие» (границы цикла). */
+  loopFields = false,
 }) {
   const [editing, setEditing] = useState(false)
   const [value, setValue] = useState(data.label ?? '')
@@ -50,11 +63,23 @@ export default function BaseNode({
   function commit() {
     setEditing(false)
     const trimmed = value.trim()
-    if (trimmed && trimmed !== data.label) {
-      data.onLabelChange?.(id, trimmed)
-    } else {
-      // Пустой текст не сохраняем: блок без подписи непонятен.
+    // У терминатора текст задаёт роль, и пустая подпись допустима:
+    // валидатор сообщит invalid_terminator, пока пользователь не
+    // впишет «Начало» или «Конец». У остальных блоков пустой текст
+    // не сохраняем — блок без подписи непонятен.
+    const allowsEmpty = Boolean(labelPlaceholder)
+
+    if (!trimmed) {
+      if (allowsEmpty) {
+        if (data.label) data.onLabelChange?.(id, '')
+        return
+      }
       setValue(data.label ?? '')
+      return
+    }
+
+    if (trimmed !== data.label) {
+      data.onLabelChange?.(id, trimmed)
     }
   }
 
@@ -81,6 +106,11 @@ export default function BaseNode({
     minHeight: 40,
     onResizeStart: () => data.onInteractionStart?.(),
     onResizeEnd: () => data.onInteractionEnd?.(),
+  }
+
+  /** Сохраняет поле-реквизит (имя цикла или условие). */
+  function patchData(patch) {
+    data.onDataChange?.(id, patch)
   }
 
   return (
@@ -115,7 +145,7 @@ export default function BaseNode({
       )}
 
       <div
-        className={`gost-node gost-node--${modifier}${selected ? ' is-selected' : ''}`}
+        className={`gost-node gost-node--${modifier}${selected ? ' is-selected' : ''}${loopFields ? ' gost-node--with-fields' : ''}`}
         onDoubleClick={() => setEditing(true)}
         title="Двойной клик — изменить текст"
       >
@@ -149,14 +179,48 @@ export default function BaseNode({
             className="gost-node-input nodrag"
             style={textStyle}
             value={value}
+            placeholder={labelPlaceholder || undefined}
             onChange={(event) => setValue(event.target.value)}
             onBlur={commit}
             onKeyDown={handleKeyDown}
           />
-        ) : (
+        ) : data.label ? (
           <span className="gost-node-text" style={textStyle}>
             {data.label}
           </span>
+        ) : (
+          /* Пустой терминатор: подсказываем, что вписать, иначе блок
+             выглядит сломанным. */
+          <span className="gost-node-text gost-node-text--placeholder" style={textStyle}>
+            {labelPlaceholder}
+          </span>
+        )}
+
+        {/* Реквизиты границы цикла: имя и условие. */}
+        {loopFields && (
+          <div className="gost-node-fields nodrag" onDoubleClick={(e) => e.stopPropagation()}>
+            <label className="gost-node-field">
+              <span className="gost-node-field-label">Имя цикла</span>
+              <input
+                className="gost-node-field-input"
+                value={data.loopName ?? ''}
+                placeholder="например, loop1"
+                onChange={(event) => patchData({ loopName: event.target.value })}
+                aria-label="Имя цикла"
+              />
+            </label>
+
+            <label className="gost-node-field">
+              <span className="gost-node-field-label">Условие</span>
+              <input
+                className="gost-node-field-input"
+                value={data.condition ?? ''}
+                placeholder="например, i < 10"
+                onChange={(event) => patchData({ condition: event.target.value })}
+                aria-label="Условие цикла"
+              />
+            </label>
+          </div>
         )}
 
         {/* Выход снизу — основной для всех блоков. */}

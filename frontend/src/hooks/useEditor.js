@@ -353,6 +353,27 @@ export default function useEditor() {
     [setNodes, commitHistory],
   )
 
+  /**
+   * Правка произвольных полей узла.
+   *
+   * Используется границами цикла: имя (`loopName`) и условие
+   * (`condition`) хранятся в data рядом с подписью.
+   */
+  const handleNodeDataChange = useCallback(
+    (nodeId, patch) => {
+      setNodes((current) =>
+        current.map((node) =>
+          node.id === nodeId
+            ? { ...node, data: { ...node.data, ...patch } }
+            : node,
+        ),
+      )
+      setCheckResult(null)
+      setTimeout(() => commitHistory(), 0)
+    },
+    [setNodes, commitHistory],
+  )
+
   const handleEdgeLabelChange = useCallback(
     (edgeId, label) => {
       setEdges((current) =>
@@ -373,8 +394,10 @@ export default function useEditor() {
     () => ({
       onInteractionStart: beginInteraction,
       onInteractionEnd: endInteraction,
+      // Правка полей-реквизитов (имя цикла, условие).
+      onDataChange: handleNodeDataChange,
     }),
-    [beginInteraction, endInteraction],
+    [beginInteraction, endInteraction, handleNodeDataChange],
   )
 
   // Ссылки нужны восстановлению истории: оно живёт выше по коду,

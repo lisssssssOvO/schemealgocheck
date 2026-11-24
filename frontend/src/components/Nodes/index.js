@@ -13,11 +13,14 @@ import TerminatorNode from './TerminatorNode.jsx'
  * Карта типов узлов для React Flow.
  *
  * Ключ — тип блока по ГОСТ, значение — компонент отрисовки.
- * Терминатор обслуживает сразу два типа: start и end.
+ * Терминатор обслуживает три типа: start, end и общий terminator
+ * (роль такого блока определяется по надписи внутри).
  */
 export const nodeTypes = {
   start: TerminatorNode,
   end: TerminatorNode,
+  // Общий терминатор: пользователь вписывает «Начало» или «Конец».
+  terminator: TerminatorNode,
   process: ProcessNode,
   decision: DecisionNode,
   io: IoNode,

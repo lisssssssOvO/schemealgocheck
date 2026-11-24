@@ -10,7 +10,7 @@ import ShapeSvg from './Nodes/NodeShape.jsx'
  * поэтому панель всегда соответствует реальному виду блока.
  */
 function ToolThumb({ type, label, onAdd }) {
-  const isTerminator = type === 'start' || type === 'end'
+  const isTerminator = type === 'terminator'
 
   return (
     <button
@@ -49,10 +49,10 @@ const TOOL_GROUPS = [
   },
   {
     title: 'Специальные символы',
-    tools: [
-      { type: 'start', label: 'Начало' },
-      { type: 'end', label: 'Конец' },
-    ],
+    // «Начало» и «Конец» — одна фигура с разным текстом, поэтому
+    // на панели одна кнопка: роль блок получит, когда пользователь
+    // впишет «Начало» или «Конец» в подпись.
+    tools: [{ type: 'terminator', label: 'Терминатор' }],
   },
 ]
 

@@ -16,6 +16,11 @@ def edge(edge_id: str, source: str, target: str, label: str | None = None) -> di
     return result
 
 
+def terminator(node_id: str, text: str) -> dict:
+    """Блок-терминатор: тип общий, роль задаётся надписью внутри."""
+    return {"id": node_id, "type": "terminator", "data": {"label": text}}
+
+
 def codes(errors: list[dict]) -> set[str]:
     return {error["code"] for error in errors}
 
@@ -216,9 +221,12 @@ def test_decision_requires_labelled_branches() -> None:
 
     errors = validate_schema(single, single_edges)
 
-    outgoing_errors = [e for e in errors if e["code"] == "decision_outgoing"]
-    assert len(outgoing_errors) == 1
-    assert outgoing_errors[0]["element_id"] == "d1"
+    # Нехватка выходов у решения теперь приходит кодом node_degree:
+    # степень проверяется общим правилом, текст касается выходов.
+    degree_errors = [e for e in errors if e["code"] == "node_degree"]
+    assert len(degree_errors) == 1, errors
+    assert degree_errors[0]["element_id"] == "d1", degree_errors
+    assert "исходящих" in degree_errors[0]["message"], degree_errors[0]
 
 
 def test_nested_cycles_are_valid() -> None:
@@ -279,14 +287,15 @@ def test_partially_overlapping_cycles() -> None:
     assert "cycles_partial_overlap" in codes(errors), f"коды ошибок: {codes(errors)}"
 
 
-def test_all_data_and_loop_shapes_have_single_in_out() -> None:
-    """Фигуры «Данные» и «Границы цикла» участвуют в потоке
-    как «1 вход, 1 выход» (правило 5).
+def test_all_linear_shapes_have_single_in_out() -> None:
+    """Фигуры «Данные», «Предопределённый процесс», ввод-вывод
+    участвуют в потоке как «1 вход, 1 выход».
 
-    Соединитель сюда не входит: в текущей версии приложения этот
-    символ не используется, и правила степени к нему не применяются.
+    Границы цикла (loop_start / loop_end) сюда не входят: у них свои
+    проверки парности и изоляции, а степень проверяется отдельно.
+    Соединитель тоже не проверяется — символ не используется.
     """
-    new_types = ["data", "io", "loop_start", "loop_end", "predefined"]
+    new_types = ["data", "io", "predefined"]
 
     for node_type in new_types:
         nodes = [
@@ -642,3 +651,1150 @@ def test_cycle_without_body_and_dangling_edge() -> None:
 
     dangling = [e for e in errors if e["code"] == "dangling_edge"]
     assert dangling[0]["element_id"] == "e4"
+
+
+# --- Сходящиеся ветви (ГОСТ 4.2.3) ---------------------------------
+
+
+def test_merging_branches_into_process_is_valid() -> None:
+    """Две ветви сходятся в один блок «процесс» — это корректно.
+
+    По ГОСТ 4.2.3 ветви могут сходиться, поэтому у линейного блока
+    допускается несколько входов. Выход по-прежнему один.
+    """
+    nodes = [
+        node("start", "start"),
+        node("d", "decision"),
+        node("a", "process"),
+        node("b", "process"),
+        node("merge", "process"),
+        node("end", "end"),
+    ]
+    edges = [
+        edge("e1", "start", "d"),
+        edge("e2", "d", "a", "да"),
+        edge("e3", "d", "b", "нет"),
+        # Обе ветви приходят в один блок.
+        edge("e4", "a", "merge"),
+        edge("e5", "b", "merge"),
+        edge("e6", "merge", "end"),
+    ]
+
+    errors = validate_schema(nodes, edges)
+
+    assert errors == [], f"сходящиеся ветви допустимы: {errors}"
+    assert "node_degree" not in codes(errors)
+
+
+def test_merging_branches_into_decision_is_valid() -> None:
+    """К блоку «решение» может вести несколько стрелок."""
+    nodes = [
+        node("start", "start"),
+        node("d1", "decision"),
+        node("a", "process"),
+        node("b", "process"),
+        node("d2", "decision"),
+        node("end1", "end"),
+        node("end2", "end"),
+    ]
+    edges = [
+        edge("e1", "start", "d1"),
+        edge("e2", "d1", "a", "да"),
+        edge("e3", "d1", "b", "нет"),
+        edge("e4", "a", "d2"),
+        edge("e5", "b", "d2"),  # второй вход в решение
+        edge("e6", "d2", "end1", "да"),
+        edge("e7", "d2", "end2", "нет"),
+    ]
+
+    errors = validate_schema(nodes, edges)
+
+    assert errors == [], f"слияние веток в решение допустимо: {errors}"
+    assert "decision_incoming" not in codes(errors)
+
+
+def test_process_without_input_is_still_an_error() -> None:
+    """Отсутствие входа по-прежнему ошибка: правило требует >= 1."""
+    nodes = [
+        node("start", "start"),
+        node("orphan", "process"),
+        node("end", "end"),
+    ]
+    edges = [
+        edge("e1", "start", "end"),
+        edge("e2", "orphan", "end"),
+    ]
+
+    errors = validate_schema(nodes, edges)
+
+    degree = [e for e in errors if e["code"] == "node_degree"]
+    assert any(e["element_id"] == "orphan" for e in degree), errors
+
+
+def test_process_with_two_outputs_is_still_an_error() -> None:
+    """Два выхода у линейного блока — ошибка (выход всегда один)."""
+    nodes = [
+        node("start", "start"),
+        node("p", "process"),
+        node("end1", "end"),
+        node("end2", "end"),
+    ]
+    edges = [
+        edge("e1", "start", "p"),
+        edge("e2", "p", "end1"),
+        edge("e3", "p", "end2"),
+    ]
+
+    errors = validate_schema(nodes, edges)
+
+    degree = [e for e in errors if e["code"] == "node_degree"]
+    assert any(e["element_id"] == "p" for e in degree), errors
+
+
+# --- Дубликаты id ---------------------------------------------------
+
+
+def test_duplicate_id_is_reported() -> None:
+    """Два узла с одинаковым id — ошибка duplicate_id."""
+    nodes = [
+        node("start", "start"),
+        node("dup", "process"),
+        node("dup", "process"),
+        node("end", "end"),
+    ]
+    edges = [
+        edge("e1", "start", "dup"),
+        edge("e2", "dup", "end"),
+    ]
+
+    errors = validate_schema(nodes, edges)
+
+    assert "duplicate_id" in codes(errors), errors
+    duplicate = [e for e in errors if e["code"] == "duplicate_id"]
+    assert duplicate[0]["element_id"] == "dup", duplicate
+
+
+def test_duplicate_id_is_reported_once_per_repeat() -> None:
+    """Три узла с одним id дают две ошибки — по одной на повтор."""
+    nodes = [
+        node("start", "start"),
+        node("x", "process"),
+        node("x", "process"),
+        node("x", "process"),
+        node("end", "end"),
+    ]
+    edges = [
+        edge("e1", "start", "x"),
+        edge("e2", "x", "end"),
+    ]
+
+    errors = validate_schema(nodes, edges)
+
+    duplicates = [e for e in errors if e["code"] == "duplicate_id"]
+    assert len(duplicates) == 2, duplicates
+
+
+def test_unique_ids_do_not_trigger_duplicate() -> None:
+    """Корректная схема не даёт duplicate_id."""
+    nodes = [
+        node("start", "start"),
+        node("p1", "process"),
+        node("end", "end"),
+    ]
+    edges = [
+        edge("e1", "start", "p1"),
+        edge("e2", "p1", "end"),
+    ]
+
+    errors = validate_schema(nodes, edges)
+
+    assert "duplicate_id" not in codes(errors), errors
+
+
+# --- Терминаторы ----------------------------------------------------
+
+
+def test_terminator_roles_by_text() -> None:
+    """Терминаторы «Начало» и «Конец» распознаются по надписи."""
+    nodes = [
+        terminator("t1", "Начало"),
+        node("p1", "process"),
+        terminator("t2", "Конец"),
+    ]
+    edges = [
+        edge("e1", "t1", "p1"),
+        edge("e2", "p1", "t2"),
+    ]
+
+    errors = validate_schema(nodes, edges)
+
+    assert errors == [], f"терминаторы по тексту должны работать: {errors}"
+
+
+def test_terminator_role_is_case_insensitive() -> None:
+    """Регистр надписи не важен: «НАЧАЛО», «конец», «START», «end»."""
+    variants = [
+        ("НАЧАЛО", "КОНЕЦ"),
+        ("начало", "конец"),
+        ("Start", "End"),
+        ("start", "end"),
+    ]
+
+    for start_text, end_text in variants:
+        nodes = [
+            terminator("t1", start_text),
+            node("p1", "process"),
+            terminator("t2", end_text),
+        ]
+        edges = [
+            edge("e1", "t1", "p1"),
+            edge("e2", "p1", "t2"),
+        ]
+
+        errors = validate_schema(nodes, edges)
+
+        assert errors == [], f"вариант «{start_text}/{end_text}»: {errors}"
+
+
+def test_terminator_without_role_is_invalid() -> None:
+    """Терминатор с непонятной надписью — ошибка invalid_terminator."""
+    nodes = [
+        terminator("t1", "Начало"),
+        node("p1", "process"),
+        terminator("t2", "Финиш"),
+    ]
+    edges = [
+        edge("e1", "t1", "p1"),
+        edge("e2", "p1", "t2"),
+    ]
+
+    errors = validate_schema(nodes, edges)
+
+    assert "invalid_terminator" in codes(errors), errors
+    invalid = [e for e in errors if e["code"] == "invalid_terminator"]
+    assert invalid[0]["element_id"] == "t2", invalid
+
+
+def test_terminator_without_text_is_invalid() -> None:
+    """Терминатор вовсе без текста тоже не даёт определить роль."""
+    nodes = [
+        terminator("t1", "Начало"),
+        node("p1", "process"),
+        {"id": "t2", "type": "terminator", "data": {}},
+    ]
+    edges = [
+        edge("e1", "t1", "p1"),
+        edge("e2", "p1", "t2"),
+    ]
+
+    errors = validate_schema(nodes, edges)
+
+    assert "invalid_terminator" in codes(errors), errors
+
+
+def test_terminator_uses_data_text_field() -> None:
+    """Роль читается и из data.text, если data.label пуст."""
+    nodes = [
+        {"id": "t1", "type": "terminator", "data": {"text": "Начало"}},
+        node("p1", "process"),
+        {"id": "t2", "type": "terminator", "data": {"text": "Конец"}},
+    ]
+    edges = [
+        edge("e1", "t1", "p1"),
+        edge("e2", "p1", "t2"),
+    ]
+
+    errors = validate_schema(nodes, edges)
+
+    assert errors == [], f"data.text должен работать: {errors}"
+
+
+def test_terminator_start_with_incoming_is_an_error() -> None:
+    """У «Начала», распознанного по тексту, не может быть входа."""
+    nodes = [
+        terminator("t1", "Начало"),
+        node("p1", "process"),
+        terminator("t2", "Конец"),
+    ]
+    edges = [
+        edge("e1", "t1", "p1"),
+        edge("e2", "p1", "t2"),
+        edge("e3", "p1", "t1"),  # вход в начало
+    ]
+
+    errors = validate_schema(nodes, edges)
+
+    assert "start_has_incoming" in codes(errors), errors
+    incoming = [e for e in errors if e["code"] == "start_has_incoming"]
+    assert incoming[0]["element_id"] == "t1", incoming
+
+
+def test_terminator_end_with_outgoing_is_an_error() -> None:
+    """У «Конца», распознанного по тексту, не может быть выхода."""
+    nodes = [
+        terminator("t1", "Начало"),
+        node("p1", "process"),
+        terminator("t2", "Конец"),
+        terminator("t3", "Конец"),
+    ]
+    edges = [
+        edge("e1", "t1", "p1"),
+        edge("e2", "p1", "t2"),
+        edge("e3", "t2", "t3"),  # выход из конца
+    ]
+
+    errors = validate_schema(nodes, edges)
+
+    assert "end_has_outgoing" in codes(errors), errors
+    outgoing = [e for e in errors if e["code"] == "end_has_outgoing"]
+    assert outgoing[0]["element_id"] == "t2", outgoing
+
+
+def test_two_terminator_starts_trigger_start_count() -> None:
+    """Два терминатора «Начало» — ошибка start_count."""
+    nodes = [
+        terminator("t1", "Начало"),
+        terminator("t2", "Начало"),
+        node("p1", "process"),
+        terminator("t3", "Конец"),
+    ]
+    edges = [
+        edge("e1", "t1", "p1"),
+        edge("e2", "p1", "t3"),
+    ]
+
+    errors = validate_schema(nodes, edges)
+
+    assert "start_count" in codes(errors), errors
+    counted = [e for e in errors if e["code"] == "start_count"]
+    assert counted[0]["element_id"] == "t2", counted
+
+
+def test_terminator_only_end_triggers_start_missing() -> None:
+    """Если есть только «Конец», выводится start_missing."""
+    nodes = [
+        node("p1", "process"),
+        terminator("t2", "Конец"),
+    ]
+    edges = [
+        edge("e1", "p1", "t2"),
+    ]
+
+    errors = validate_schema(nodes, edges)
+
+    assert "start_missing" in codes(errors), errors
+
+
+def test_legacy_start_type_still_works() -> None:
+    """Старый формат с явным типом start/end не сломался."""
+    nodes = [
+        node("s", "start"),
+        node("p1", "process"),
+        node("e", "end"),
+    ]
+    edges = [
+        edge("e1", "s", "p1"),
+        edge("e2", "p1", "e"),
+    ]
+
+    errors = validate_schema(nodes, edges)
+
+    assert errors == [], f"старые типы должны работать: {errors}"
+
+
+# --- Границы цикла: парность, имя, условие -------------------------
+
+
+def loop_node(node_id: str, node_type: str, name: str = "", condition: str = "") -> dict:
+    """Блок границы цикла с именем и условием в data."""
+    data = {"label": node_id}
+    if name:
+        data["loopName"] = name
+    if condition:
+        data["condition"] = condition
+    return {"id": node_id, "type": node_type, "data": data}
+
+
+def loop_schema(
+    start_name: str = "loop1",
+    end_name: str = "loop1",
+    start_condition: str = "i < 10",
+    end_condition: str = "",
+    body_outside: str | None = None,
+) -> tuple[list, list]:
+    """Собирает схему с одним циклом: start -> ls -> body -> le -> end."""
+    nodes = [
+        node("start", "start"),
+        loop_node("ls", "loop_start", start_name, start_condition),
+        node("body", "process"),
+        loop_node("le", "loop_end", end_name, end_condition),
+        node("end", "end"),
+    ]
+    edges = [
+        edge("e1", "start", "ls"),
+        edge("e2", "ls", "body"),
+        edge("e3", "body", "le"),
+        edge("e4", "le", "end"),
+    ]
+    if body_outside:
+        nodes.append(node(body_outside, "process"))
+        edges.append(edge("e5", "body", body_outside))
+        edges.append(edge("e6", body_outside, "end"))
+        edges = [e for e in edges if e["id"] != "e4"]
+    return nodes, edges
+
+
+def test_valid_loop_passes() -> None:
+    """Корректный цикл с именем и условием проходит."""
+    nodes, edges = loop_schema()
+
+    errors = validate_schema(nodes, edges)
+
+    assert errors == [], f"корректный цикл должен проходить: {errors}"
+
+
+def test_loop_condition_on_end_is_valid() -> None:
+    """Условие можно задать у loop_end вместо loop_start."""
+    nodes, edges = loop_schema(start_condition="", end_condition="i < 10")
+
+    errors = validate_schema(nodes, edges)
+
+    assert errors == [], f"условие у конца цикла допустимо: {errors}"
+
+
+def test_loop_name_missing() -> None:
+    """Пустое имя у границы цикла — loop_name_mismatch."""
+    nodes, edges = loop_schema(start_name="")
+
+    errors = validate_schema(nodes, edges)
+
+    assert "loop_name_mismatch" in codes(errors), errors
+    mismatch = [e for e in errors if e["code"] == "loop_name_mismatch"]
+    assert any(e["element_id"] == "ls" for e in mismatch), mismatch
+
+
+def test_loop_name_mismatch() -> None:
+    """Разные имена у начала и конца — loop_name_mismatch и обе unmatched."""
+    nodes, edges = loop_schema(start_name="loopA", end_name="loopB")
+
+    errors = validate_schema(nodes, edges)
+
+    assert "loop_name_mismatch" in codes(errors), errors
+    assert "unmatched_loop_start" in codes(errors), errors
+    assert "unmatched_loop_end" in codes(errors), errors
+
+
+def test_loop_condition_missing() -> None:
+    """Нет условия ни на одной границе — loop_condition_missing."""
+    nodes, edges = loop_schema(start_condition="", end_condition="")
+
+    errors = validate_schema(nodes, edges)
+
+    assert "loop_condition_missing" in codes(errors), errors
+    condition = [e for e in errors if e["code"] == "loop_condition_missing"]
+    assert condition[0]["element_id"] == "ls", condition
+
+
+def test_unmatched_loop_start() -> None:
+    """loop_start без парного loop_end — unmatched_loop_start."""
+    nodes = [
+        node("start", "start"),
+        loop_node("ls", "loop_start", "loop1", "i < 10"),
+        node("body", "process"),
+        node("end", "end"),
+    ]
+    edges = [
+        edge("e1", "start", "ls"),
+        edge("e2", "ls", "body"),
+        edge("e3", "body", "end"),
+    ]
+
+    errors = validate_schema(nodes, edges)
+
+    assert "unmatched_loop_start" in codes(errors), errors
+    unmatched = [e for e in errors if e["code"] == "unmatched_loop_start"]
+    assert unmatched[0]["element_id"] == "ls", unmatched
+
+
+def test_unmatched_loop_end() -> None:
+    """loop_end без парного loop_start — unmatched_loop_end."""
+    nodes = [
+        node("start", "start"),
+        node("body", "process"),
+        loop_node("le", "loop_end", "loop1", "i < 10"),
+        node("end", "end"),
+    ]
+    edges = [
+        edge("e1", "start", "body"),
+        edge("e2", "body", "le"),
+        edge("e3", "le", "end"),
+    ]
+
+    errors = validate_schema(nodes, edges)
+
+    assert "unmatched_loop_end" in codes(errors), errors
+    unmatched = [e for e in errors if e["code"] == "unmatched_loop_end"]
+    assert unmatched[0]["element_id"] == "le", unmatched
+
+
+# --- Границы цикла: степень ---------------------------------------
+
+
+def test_loop_boundaries_degree_is_checked() -> None:
+    """У границ цикла проверяется степень: вход >= 1, выход == 1."""
+    nodes = [
+        node("start", "start"),
+        loop_node("ls", "loop_start", "loop1", "i < 10"),
+        node("body", "process"),
+        loop_node("le", "loop_end", "loop1"),
+        node("end", "end"),
+    ]
+    # У loop_start два выхода — ошибка степени.
+    edges = [
+        edge("e1", "start", "ls"),
+        edge("e2", "ls", "body"),
+        edge("e3", "ls", "end"),
+        edge("e4", "body", "le"),
+        edge("e5", "le", "end"),
+    ]
+
+    errors = validate_schema(nodes, edges)
+
+    degree = [e for e in errors if e["code"] == "node_degree"]
+    assert any(e["element_id"] == "ls" for e in degree), degree
+
+
+def test_loop_start_without_output_reports_degree() -> None:
+    """У loop_start нет выхода — node_degree про исходящее ребро."""
+    nodes = [
+        node("start", "start"),
+        loop_node("ls", "loop_start", "loop1", "i < 10"),
+        loop_node("le", "loop_end", "loop1"),
+        node("end", "end"),
+    ]
+    edges = [
+        edge("e1", "start", "ls"),
+        edge("e2", "start", "le"),
+        edge("e3", "le", "end"),
+    ]
+
+    errors = validate_schema(nodes, edges)
+
+    degree = [e for e in errors if e["code"] == "node_degree"]
+    assert any(e["element_id"] == "ls" for e in degree), degree
+
+
+# --- Уточнённая проверка node_degree (выходы) ----------------------
+
+
+def test_decision_with_one_output_reports_node_degree() -> None:
+    """У решения один выход — ошибка node_degree про выходы."""
+    nodes = [
+        node("start", "start"),
+        node("d1", "decision"),
+        node("end1", "end"),
+    ]
+    edges = [
+        edge("e1", "start", "d1"),
+        edge("e2", "d1", "end1", "да"),
+    ]
+
+    errors = validate_schema(nodes, edges)
+
+    degree = [e for e in errors if e["code"] == "node_degree"]
+    assert len(degree) == 1, errors
+    assert degree[0]["element_id"] == "d1"
+    assert "исходящ" in degree[0]["message"], degree[0]["message"]
+
+
+def test_decision_with_three_outputs_is_valid() -> None:
+    """Три подписанные ветви у решения — корректно."""
+    nodes = [
+        node("start", "start"),
+        node("d1", "decision"),
+        node("end1", "end"),
+        node("end2", "end"),
+        node("end3", "end"),
+    ]
+    edges = [
+        edge("e1", "start", "d1"),
+        edge("e2", "d1", "end1", "да"),
+        edge("e3", "d1", "end2", "нет"),
+        edge("e4", "d1", "end3", "иначе"),
+    ]
+
+    errors = validate_schema(nodes, edges)
+
+    assert errors == [], f"три ветви допустимы: {errors}"
+
+
+def test_node_degree_message_mentions_outputs_only() -> None:
+    """Текст node_degree касается только выходов."""
+    nodes = [
+        node("start", "start"),
+        node("p1", "process"),
+        node("end1", "end"),
+        node("end2", "end"),
+    ]
+    edges = [
+        edge("e1", "start", "p1"),
+        edge("e2", "p1", "end1"),
+        edge("e3", "p1", "end2"),
+    ]
+
+    errors = validate_schema(nodes, edges)
+
+    degree = [e for e in errors if e["code"] == "node_degree"]
+    assert degree, errors
+    message = degree[0]["message"]
+    assert "исходящ" in message, message
+    # Про количество входов текст больше не говорит.
+    assert "и 1" not in message, message
+
+
+def test_missing_input_reports_node_degree() -> None:
+    """Блок без входов по-прежнему ошибка."""
+    nodes = [
+        node("start", "start"),
+        node("orphan", "process"),
+        node("end1", "end"),
+    ]
+    edges = [
+        edge("e1", "start", "end1"),
+        edge("e2", "orphan", "end1"),
+    ]
+
+    errors = validate_schema(nodes, edges)
+
+    degree = [e for e in errors if e["code"] == "node_degree"]
+    assert any(e["element_id"] == "orphan" for e in degree), errors
+
+
+# --- Терминатор как общий тип из панели инструментов ---------------
+
+
+def test_empty_terminator_is_invalid() -> None:
+    """Пустой терминнатор (добавлен из панели) — invalid_terminator."""
+    nodes = [
+        terminator("t1", "Начало"),
+        node("p1", "process"),
+        {"id": "t2", "type": "terminator", "data": {"nodeType": "terminator", "label": ""}},
+    ]
+    edges = [
+        edge("e1", "t1", "p1"),
+        edge("e2", "p1", "t2"),
+    ]
+
+    errors = validate_schema(nodes, edges)
+
+    assert "invalid_terminator" in codes(errors), errors
+    invalid = [e for e in errors if e["code"] == "invalid_terminator"]
+    assert invalid[0]["element_id"] == "t2", invalid
+
+
+def test_terminator_with_nodeType_field() -> None:
+    """Формат фронтенда: тип в data.nodeType, а не в корне."""
+    nodes = [
+        {"id": "t1", "type": "terminator", "data": {"nodeType": "terminator", "label": "Начало"}},
+        node("p1", "process"),
+        {"id": "t2", "type": "terminator", "data": {"nodeType": "terminator", "label": "Конец"}},
+    ]
+    edges = [
+        edge("e1", "t1", "p1"),
+        edge("e2", "p1", "t2"),
+    ]
+
+    errors = validate_schema(nodes, edges)
+
+    assert errors == [], f"формат фронтенда должен работать: {errors}"
+
+
+# --- Границы цикла: вложенность и изоляция -------------------------
+
+
+def test_nested_loops_are_valid() -> None:
+    """Вложенные циклы: внутренний целиком внутри внешнего."""
+    nodes = [
+        node("start", "start"),
+        loop_node("ls1", "loop_start", "outer", "i < 10"),
+        node("a", "process"),
+        loop_node("ls2", "loop_start", "inner", "j < 5"),
+        node("b", "process"),
+        loop_node("le2", "loop_end", "inner"),
+        node("c", "process"),
+        loop_node("le1", "loop_end", "outer"),
+        node("end", "end"),
+    ]
+    edges = [
+        edge("e1", "start", "ls1"),
+        edge("e2", "ls1", "a"),
+        edge("e3", "a", "ls2"),
+        edge("e4", "ls2", "b"),
+        edge("e5", "b", "le2"),
+        edge("e6", "le2", "c"),
+        edge("e7", "c", "le1"),
+        edge("e8", "le1", "end"),
+    ]
+
+    errors = validate_schema(nodes, edges)
+
+    assert errors == [], f"вложенные циклы должны проходить: {errors}"
+    assert "improper_loop_nesting" not in codes(errors)
+
+
+def test_sequential_loops_are_valid() -> None:
+    """Два цикла подряд, не пересекаются — корректно."""
+    nodes = [
+        node("start", "start"),
+        loop_node("ls1", "loop_start", "first", "i < 10"),
+        node("a", "process"),
+        loop_node("le1", "loop_end", "first"),
+        loop_node("ls2", "loop_start", "second", "j < 5"),
+        node("b", "process"),
+        loop_node("le2", "loop_end", "second"),
+        node("end", "end"),
+    ]
+    edges = [
+        edge("e1", "start", "ls1"),
+        edge("e2", "ls1", "a"),
+        edge("e3", "a", "le1"),
+        edge("e4", "le1", "ls2"),
+        edge("e5", "ls2", "b"),
+        edge("e6", "b", "le2"),
+        edge("e7", "le2", "end"),
+    ]
+
+    errors = validate_schema(nodes, edges)
+
+    assert errors == [], f"последовательные циклы корректны: {errors}"
+
+
+def test_improper_loop_nesting_is_reported() -> None:
+    """Циклы пересекаются частично — improper_loop_nesting.
+
+    Внутренний цикл начинается внутри внешнего, но его конец стоит
+    уже после конца внешнего: циклы переплетены, а не вложены.
+    """
+    nodes = [
+        node("start", "start"),
+        loop_node("ls1", "loop_start", "outer", "i < 10"),
+        node("a", "process"),
+        loop_node("ls2", "loop_start", "inner", "j < 5"),
+        node("b", "process"),
+        loop_node("le1", "loop_end", "outer"),
+        node("c", "process"),
+        loop_node("le2", "loop_end", "inner"),
+        node("end", "end"),
+    ]
+    # Внешний цикл закрывается (le1) раньше внутреннего (le2).
+    edges = [
+        edge("e1", "start", "ls1"),
+        edge("e2", "ls1", "a"),
+        edge("e3", "a", "ls2"),
+        edge("e4", "ls2", "b"),
+        edge("e5", "b", "le1"),
+        edge("e6", "le1", "c"),
+        edge("e7", "c", "le2"),
+        edge("e8", "le2", "end"),
+    ]
+
+    errors = validate_schema(nodes, edges)
+
+    assert "improper_loop_nesting" in codes(errors), errors
+
+
+def test_loop_escape_is_reported() -> None:
+    """Из тела цикла есть выход наружу — loop_escape.
+
+    Внутри цикла стоит решение: одна ветвь штатно ведёт к loop_end,
+    вторая уводит из тела наружу.
+    """
+    nodes = [
+        node("start", "start"),
+        loop_node("ls", "loop_start", "loop1", "i < 10"),
+        node("d", "decision"),
+        node("body", "process"),
+        loop_node("le", "loop_end", "loop1"),
+        node("outside", "process"),
+        node("end", "end"),
+    ]
+    edges = [
+        edge("e1", "start", "ls"),
+        edge("e2", "ls", "d"),
+        edge("e3", "d", "body", "да"),
+        edge("e4", "body", "le"),
+        # Побег: ветвь решения уходит из тела наружу.
+        edge("e5", "d", "outside", "нет"),
+        edge("e6", "le", "end"),
+        edge("e7", "outside", "end"),
+    ]
+
+    errors = validate_schema(nodes, edges)
+
+    assert "loop_escape" in codes(errors), errors
+    escape = [e for e in errors if e["code"] == "loop_escape"]
+    assert escape[0]["element_id"] == "d", escape
+
+
+def test_closed_loop_has_no_escape() -> None:
+    """Корректный цикл: выход только через loop_end, побега нет."""
+    nodes = [
+        node("start", "start"),
+        loop_node("ls", "loop_start", "loop1", "i < 10"),
+        node("body", "process"),
+        loop_node("le", "loop_end", "loop1"),
+        node("end", "end"),
+    ]
+    edges = [
+        edge("e1", "start", "ls"),
+        edge("e2", "ls", "body"),
+        edge("e3", "body", "le"),
+        edge("e4", "le", "end"),
+    ]
+
+    errors = validate_schema(nodes, edges)
+
+    assert "loop_escape" not in codes(errors), errors
+    assert errors == [], f"замкнутый цикл корректен: {errors}"
+
+
+def test_loop_boundary_accepts_multiple_inputs() -> None:
+    """У границы цикла может быть несколько входов (слияние веток)."""
+    nodes = [
+        node("start", "start"),
+        node("d", "decision"),
+        node("p", "process"),
+        node("q", "process"),
+        loop_node("ls", "loop_start", "loop1", "i < 10"),
+        node("body", "process"),
+        loop_node("le", "loop_end", "loop1"),
+        node("end", "end"),
+    ]
+    edges = [
+        edge("e1", "start", "d"),
+        edge("e2", "d", "p", "да"),
+        edge("e3", "d", "q", "нет"),
+        edge("e4", "p", "ls"),
+        edge("e5", "q", "ls"),
+        edge("e6", "ls", "body"),
+        edge("e7", "body", "le"),
+        edge("e8", "le", "end"),
+    ]
+
+    errors = validate_schema(nodes, edges)
+
+    assert errors == [], f"два входа в цикл допустимы: {errors}"
+
+
+def test_loop_boundary_without_input_reports_degree() -> None:
+    """У границы цикла нет входов — ошибка степени."""
+    nodes = [
+        node("start", "start"),
+        loop_node("ls", "loop_start", "loop1", "i < 10"),
+        node("body", "process"),
+        loop_node("le", "loop_end", "loop1"),
+        node("end", "end"),
+    ]
+    edges = [
+        edge("e1", "start", "body"),
+        edge("e2", "body", "le"),
+        edge("e3", "le", "end"),
+        edge("e4", "ls", "body"),
+    ]
+
+    errors = validate_schema(nodes, edges)
+
+    degree = [e for e in errors if e["code"] == "node_degree"]
+    assert any(e["element_id"] == "ls" for e in degree), errors
+
+
+def test_loop_body_must_not_escape_via_decision() -> None:
+    """Ветвь решения внутри цикла не может уводить из тела наружу."""
+    nodes = [
+        node("start", "start"),
+        loop_node("ls", "loop_start", "loop1", "i < 10"),
+        node("d", "decision"),
+        node("body", "process"),
+        loop_node("le", "loop_end", "loop1"),
+        node("outside", "process"),
+        node("end", "end"),
+    ]
+    edges = [
+        edge("e1", "start", "ls"),
+        edge("e2", "ls", "d"),
+        edge("e3", "d", "body", "да"),
+        edge("e4", "body", "le"),
+        edge("e5", "d", "outside", "нет"),
+        edge("e6", "le", "end"),
+        edge("e7", "outside", "end"),
+    ]
+
+    errors = validate_schema(nodes, edges)
+
+    assert "loop_escape" in codes(errors), errors
+    escape = [e for e in errors if e["code"] == "loop_escape"]
+    assert escape[0]["element_id"] == "d", escape
+
+
+def test_loop_condition_duplicate_is_reported() -> None:
+    """Условие задано и в начале, и в конце — loop_condition_duplicate."""
+    nodes, edges = loop_schema(
+        start_condition="i < 10",
+        end_condition="i >= 10",
+    )
+
+    errors = validate_schema(nodes, edges)
+
+    assert "loop_condition_duplicate" in codes(errors), errors
+    duplicate = [e for e in errors if e["code"] == "loop_condition_duplicate"]
+    assert duplicate[0]["element_id"] == "ls", duplicate
+    assert "только в одном" in duplicate[0]["message"], duplicate[0]
+
+
+def test_loop_condition_on_start_only_is_valid() -> None:
+    """Условие только у loop_start — корректно."""
+    nodes, edges = loop_schema(start_condition="i < 10", end_condition="")
+
+    errors = validate_schema(nodes, edges)
+
+    assert "loop_condition_duplicate" not in codes(errors), errors
+    assert "loop_condition_missing" not in codes(errors), errors
+
+
+def test_loop_condition_on_end_only_is_valid() -> None:
+    """Условие только у loop_end — корректно."""
+    nodes, edges = loop_schema(start_condition="", end_condition="i >= 10")
+
+    errors = validate_schema(nodes, edges)
+
+    assert "loop_condition_duplicate" not in codes(errors), errors
+    assert "loop_condition_missing" not in codes(errors), errors
+
+
+def test_loop_name_is_not_taken_from_label() -> None:
+    """Имя ищется в data.loopName, а не в подписи блока."""
+    nodes = [
+        node("start", "start"),
+        # Подпись содержит «loop1», но data.loopName пуст.
+        {"id": "ls", "type": "loop_start", "data": {"label": "loop1", "condition": "i < 10"}},
+        node("body", "process"),
+        loop_node("le", "loop_end", "loop1"),
+        node("end", "end"),
+    ]
+    edges = [
+        edge("e1", "start", "ls"),
+        edge("e2", "ls", "body"),
+        edge("e3", "body", "le"),
+        edge("e4", "le", "end"),
+    ]
+
+    errors = validate_schema(nodes, edges)
+
+    assert "loop_name_mismatch" in codes(errors), errors
+
+
+def test_loop_condition_is_not_taken_from_label() -> None:
+    """Условие ищется в data.condition, а не в подписи блока."""
+    nodes = [
+        node("start", "start"),
+        # Условие записано в label, но data.condition пуст.
+        {"id": "ls", "type": "loop_start", "data": {"label": "i < 10", "loopName": "loop1"}},
+        node("body", "process"),
+        loop_node("le", "loop_end", "loop1"),
+        node("end", "end"),
+    ]
+    edges = [
+        edge("e1", "start", "ls"),
+        edge("e2", "ls", "body"),
+        edge("e3", "body", "le"),
+        edge("e4", "le", "end"),
+    ]
+
+    errors = validate_schema(nodes, edges)
+
+    assert "loop_condition_missing" in codes(errors), errors
+
+
+# --- Тело цикла и читаемость ошибок --------------------------------
+
+
+def test_empty_loop_body_is_reported() -> None:
+    """Прямая связь loop_start -> loop_end: тело цикла пустое."""
+    nodes = [
+        node("start", "start"),
+        loop_node("ls", "loop_start", "loop1", "i < 10"),
+        loop_node("le", "loop_end", "loop1"),
+        node("end", "end"),
+    ]
+    edges = [
+        edge("e1", "start", "ls"),
+        edge("e2", "ls", "le"),
+        edge("e3", "le", "end"),
+    ]
+
+    errors = validate_schema(nodes, edges)
+
+    assert "empty_loop_body" in codes(errors), errors
+    empty = [e for e in errors if e["code"] == "empty_loop_body"]
+    assert empty[0]["element_id"] == "ls", empty
+    assert "пустое" in empty[0]["message"], empty[0]
+    assert "loop1" in empty[0]["message"], empty[0]
+
+
+def test_loop_with_body_is_not_empty() -> None:
+    """Цикл с одним блоком в теле не даёт empty_loop_body."""
+    nodes, edges = loop_schema()
+
+    errors = validate_schema(nodes, edges)
+
+    assert "empty_loop_body" not in codes(errors), errors
+
+
+def test_nested_loop_with_inner_cycle_is_not_empty() -> None:
+    """Внешний цикл, содержащий только вложенный, не считается пустым."""
+    nodes = [
+        node("start", "start"),
+        loop_node("ls1", "loop_start", "outer", "i < 10"),
+        loop_node("ls2", "loop_start", "inner", "j < 5"),
+        node("b", "process"),
+        loop_node("le2", "loop_end", "inner"),
+        loop_node("le1", "loop_end", "outer"),
+        node("end", "end"),
+    ]
+    edges = [
+        edge("e1", "start", "ls1"),
+        edge("e2", "ls1", "ls2"),
+        edge("e3", "ls2", "b"),
+        edge("e4", "b", "le2"),
+        edge("e5", "le2", "le1"),
+        edge("e6", "le1", "end"),
+    ]
+
+    errors = validate_schema(nodes, edges)
+
+    assert "empty_loop_body" not in codes(errors), errors
+
+
+def test_loop_escape_message_has_no_node_ids() -> None:
+    """Текст loop_escape не содержит технических id узлов."""
+    nodes = [
+        node("start", "start"),
+        loop_node("ls", "loop_start", "loop1", "i < 10"),
+        node("node_1795546651628_7", "decision"),
+        node("body", "process"),
+        loop_node("le", "loop_end", "loop1"),
+        node("node_1795365826676_9", "process"),
+        node("end", "end"),
+    ]
+    edges = [
+        edge("e1", "start", "ls"),
+        edge("e2", "ls", "node_1795546651628_7"),
+        edge("e3", "node_1795546651628_7", "body", "да"),
+        edge("e4", "body", "le"),
+        edge("e5", "node_1795546651628_7", "node_1795365826676_9", "нет"),
+        edge("e6", "le", "end"),
+        edge("e7", "node_1795365826676_9", "end"),
+    ]
+
+    errors = validate_schema(nodes, edges)
+
+    escape = [e for e in errors if e["code"] == "loop_escape"]
+    assert escape, errors
+    message = escape[0]["message"]
+
+    # Имя цикла в тексте есть, технических id — нет.
+    assert "loop1" in message, message
+    assert "node_1795546651628_7" not in message, message
+    assert "node_1795365826676_9" not in message, message
+    assert "node_" not in message, message
+    assert "перенаправьте" in message, message
+
+
+# --- Изоляция цикла: граница только своего цикла -------------------
+
+
+def nested_loops_schema(d_branch_to: str) -> tuple[list, list]:
+    """Вложенные циклы a (внешний) и b (внутренний).
+
+    Внутри тела b стоит решение; его ветвь «нет» ведёт к ``d_branch_to``.
+    """
+    nodes = [
+        node("start", "start"),
+        loop_node("ls_a", "loop_start", "a", "i < 10"),
+        node("p1", "process"),
+        loop_node("ls_b", "loop_start", "b", "j < 5"),
+        node("d", "decision"),
+        node("body_b", "process"),
+        loop_node("le_b", "loop_end", "b"),
+        node("p2", "process"),
+        loop_node("le_a", "loop_end", "a"),
+        node("end", "end"),
+    ]
+    edges = [
+        edge("e1", "start", "ls_a"),
+        edge("e2", "ls_a", "p1"),
+        edge("e3", "p1", "ls_b"),
+        edge("e4", "ls_b", "d"),
+        edge("e5", "d", "body_b", "да"),
+        edge("e6", "body_b", "le_b"),
+        edge("e7", "le_b", "p2"),
+        edge("e8", "p2", "le_a"),
+        edge("e9", "le_a", "end"),
+        edge("e10", "d", d_branch_to, "нет"),
+    ]
+    return nodes, edges
+
+
+def test_loop_escape_to_outer_loop_end() -> None:
+    """Блок в теле b, ведущий к loop_end внешнего a — loop_escape."""
+    nodes, edges = nested_loops_schema("le_a")
+
+    errors = validate_schema(nodes, edges)
+
+    assert "loop_escape" in codes(errors), errors
+    escape = [e for e in errors if e["code"] == "loop_escape"]
+    assert escape[0]["element_id"] == "d", escape
+    # Имя виновного цикла — внутреннего b, а не внешнего a.
+    assert "«b»" in escape[0]["message"], escape[0]["message"]
+
+
+def test_loop_end_of_own_loop_is_allowed() -> None:
+    """Блок в теле b, ведущий к loop_end своего же b — корректно."""
+    nodes, edges = nested_loops_schema("le_b")
+
+    errors = validate_schema(nodes, edges)
+
+    assert errors == [], f"переход к концу своего цикла допустим: {errors}"
+    assert "loop_escape" not in codes(errors)
+
+
+def test_loop_escape_to_neighbour_loop_end() -> None:
+    """Блок из цикла a, ведущий к loop_end соседнего b — loop_escape."""
+    nodes = [
+        node("start", "start"),
+        loop_node("ls_a", "loop_start", "a", "i < 10"),
+        node("d", "decision"),
+        loop_node("le_a", "loop_end", "a"),
+        loop_node("ls_b", "loop_start", "b", "j < 5"),
+        node("p", "process"),
+        loop_node("le_b", "loop_end", "b"),
+        node("end", "end"),
+    ]
+    edges = [
+        edge("e1", "start", "ls_a"),
+        edge("e2", "ls_a", "d"),
+        edge("e3", "d", "le_a", "да"),
+        # Побег: из тела a к концу соседнего цикла b.
+        edge("e4", "d", "le_b", "нет"),
+        edge("e5", "le_a", "ls_b"),
+        edge("e6", "ls_b", "p"),
+        edge("e7", "p", "le_b"),
+        edge("e8", "le_b", "end"),
+    ]
+
+    errors = validate_schema(nodes, edges)
+
+    escape = [e for e in errors if e["code"] == "loop_escape"]
+    assert escape, errors
+    assert escape[0]["element_id"] == "d", escape
+    assert "«a»" in escape[0]["message"], escape[0]["message"]
