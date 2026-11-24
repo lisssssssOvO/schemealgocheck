@@ -142,7 +142,8 @@
 .error-item {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 8px;
+  align-items: flex-start;
   padding: 10px;
   border: 1px solid var(--color-danger-border);
   border-left: 3px solid var(--color-danger-text);
@@ -151,34 +152,39 @@
   font-size: 13px;
 }
 
-/* Ошибка, привязанная к элементу схемы: по клику камера
-   наводится на проблемный блок. */
-.error-item--clickable {
-  cursor: pointer;
-  transition: border-color 0.15s, background-color 0.15s;
-}
-
-.error-item--clickable:hover {
-  border-color: var(--color-danger-text);
-  background: #fef2f2;
-}
-
-.error-code {
-  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
-  font-size: 11px;
-  color: #9a3412;
-  letter-spacing: 0.02em;
-}
-
 .error-text {
   color: var(--color-danger-text);
   line-height: 1.35;
 }
 
-.error-element {
-  font-size: 11px;
-  color: var(--color-muted);
-  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+/* Кнопка перехода к проблемному элементу.
+   Вторичная и ненавязчивая: не спорит с сообщением об ошибке. */
+.error-locate {
+  padding: 3px 9px;
+  border: 1px solid var(--color-border);
+  border-radius: 5px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  font-size: 11.5px;
+  line-height: 1.4;
+  cursor: pointer;
+  transition: border-color 0.15s, color 0.15s, background-color 0.15s;
+}
+
+.error-locate:hover {
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+  background: #f7f8fa;
+}
+
+.error-locate:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.error-locate:active {
+  background: #eef2ff;
 }
 
 /* На узком экране панель проверки уходит вниз. */

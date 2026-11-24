@@ -125,6 +125,21 @@
   filter: drop-shadow(0 0 3px rgba(37, 99, 235, 0.35));
 }
 
+/* Кратковременная подсветка узла при переходе из списка ошибок.
+   Класс вешает редактор на 2.5 секунды, в данные схемы он не попадает. */
+.react-flow__node.is-highlighted .gost-node-shape {
+  stroke: #f59e0b;
+  stroke-width: 3;
+  filter: drop-shadow(0 0 5px rgba(245, 158, 11, 0.9));
+}
+
+/* Терминатор рисуется рамкой, а не SVG — подсвечиваем её. */
+.react-flow__node.is-highlighted .gost-node--start,
+.react-flow__node.is-highlighted .gost-node--end {
+  border-color: #f59e0b;
+  box-shadow: 0 0 5px rgba(245, 158, 11, 0.9);
+}
+
 .gost-node-text {
   position: relative;
   /* Перенос длинных слов и обрезка по границам блока: подпись

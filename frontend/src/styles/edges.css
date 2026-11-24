@@ -28,6 +28,14 @@
   stroke-width: 2 !important;
 }
 
+/* Кратковременная подсветка ребра при переходе из списка ошибок.
+   Класс вешает редактор на 2.5 секунды, в данные схемы он не попадает. */
+.react-flow__edge.is-highlighted .custom-edge-line {
+  stroke: #f59e0b !important;
+  stroke-width: 3 !important;
+  filter: drop-shadow(0 0 4px rgba(245, 158, 11, 0.85));
+}
+
 /* Полоса захвата сегмента: невидимая, но толстая, чтобы в неё
    было легко попасть мышью. Лежит поверх самой линии. */
 .edge-segment-hit {

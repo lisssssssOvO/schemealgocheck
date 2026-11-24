@@ -732,28 +732,98 @@ export default function useEditor() {
     flowRef.current = instance
   }, [])
 
-  /** Выделяет блок из списка ошибок и центрирует его на экране. */
-  const focusNode = useCallback(
-    (nodeId) => {
-      const instance = flowRef.current
-      if (!instance) return
+  /** Центр узла в координатах холста. */
+  const nodeCenter = useCallback((node) => {
+    const width = node.measured?.width ?? node.width ?? DEFAULT_NODE_WIDTH
+    const height = node.measured?.height ?? node.height ?? DEFAULT_NODE_HEIGHT
+    return {
+      x: node.position.x + width / 2,
+      y: node.position.y + height / 2,
+    }
+  }, [])
 
-      const node = instance.getNode(nodeId)
+  /**
+   * Временно подсвечивает элемент схемы.
+   *
+   * Класс ставится на DOM-элемент React Flow: у узлов и рёбер свои
+   * обёртки с data-id. Через 2.5 с класс снимается. Императивная
+   * правка DOM здесь уместна: подсветка живёт секунды и не является
+   * частью данных схемы, поэтому не должна попадать в состояние
+   * узлов и в историю изменений.
+   */
+  const highlightRef = useRef(null)
+  const highlightElement = useCallback((elementId, kind) => {
+    if (highlightRef.current) {
+      clearTimeout(highlightRef.current.timer)
+      highlightRef.current.node?.classList.remove('is-highlighted')
+    }
+
+    const selector =
+      kind === 'edge'
+        ? `.react-flow__edge[data-id="${CSS.escape(elementId)}"]`
+        : `.react-flow__node[data-id="${CSS.escape(elementId)}"]`
+
+    // Класс ставим в следующем кадре: выделение узла через setNodes
+    // вызывает перерисовку React, и className элемента перезаписывается.
+    // Если применить класс сразу, React его сотрёт в том же тике.
+    const apply = () => {
+      const node = document.querySelector(selector)
       if (!node) return
 
-      const width = node.measured?.width ?? node.width ?? DEFAULT_NODE_WIDTH
-      const height = node.measured?.height ?? node.height ?? DEFAULT_NODE_HEIGHT
+      node.classList.add('is-highlighted')
+      const timer = setTimeout(() => {
+        node.classList.remove('is-highlighted')
+        if (highlightRef.current?.node === node) highlightRef.current = null
+      }, 2500)
 
-      setNodes((current) =>
-        current.map((item) => ({ ...item, selected: item.id === nodeId })),
-      )
-      instance.setCenter(
-        node.position.x + width / 2,
-        node.position.y + height / 2,
-        { zoom: 1, duration: 400 },
-      )
+      highlightRef.current = { node, timer }
+    }
+
+    requestAnimationFrame(() => requestAnimationFrame(apply))
+  }, [])
+
+  /**
+   * Показывает проблемный элемент из списка ошибок.
+   *
+   * Универсально работает и для узлов, и для рёбер:
+   * - узел — центрируем камеру на его центре;
+   * - ребро — берём его узлы source и target и центрируем камеру
+   *   на середине отрезка между их центрами.
+   */
+  const focusElement = useCallback(
+    (elementId) => {
+      const instance = flowRef.current
+      if (!instance || !elementId) return
+
+      const node = instance.getNode(elementId)
+      if (node) {
+        setNodes((current) =>
+          current.map((item) => ({ ...item, selected: item.id === elementId })),
+        )
+        const center = nodeCenter(node)
+        instance.setCenter(center.x, center.y, { zoom: 1, duration: 400 })
+        highlightElement(elementId, 'node')
+        return
+      }
+
+      const edge = instance.getEdge(elementId)
+      if (!edge) return
+
+      const source = instance.getNode(edge.source)
+      const target = instance.getNode(edge.target)
+      if (!source || !target) return
+
+      // Середина между центрами концевых блоков — там же проходит
+      // линия ребра, поэтому камера показывает саму стрелку.
+      const from = nodeCenter(source)
+      const to = nodeCenter(target)
+      instance.setCenter((from.x + to.x) / 2, (from.y + to.y) / 2, {
+        zoom: 1,
+        duration: 400,
+      })
+      highlightElement(elementId, 'edge')
     },
-    [setNodes],
+    [setNodes, nodeCenter, highlightElement],
   )
 
   return {
@@ -792,7 +862,7 @@ export default function useEditor() {
     // Правая панель.
     selectedNode,
     setNodeTextStyle,
-    focusNode,
+    focusNode: focusElement,
     valid: checkResult ? checkResult.valid : null,
     errors: checkResult?.errors ?? [],
 

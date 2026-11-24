@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   EdgeLabelRenderer,
   getSmoothStepPath,
+  useNodesData,
   useReactFlow,
 } from '@xyflow/react'
 
@@ -25,6 +26,10 @@ import {
  * участок ломаной и отодвинуть его от блоков, но концы линии при
  * этом остаются на месте — связь не разрывается.
  *
+ * Подпись показывается только у ветвей блока «решение»: по ГОСТ
+ * 4.3.1.2 условный переход помечается значением условия, а обычные
+ * связи между блоками не подписываются.
+ *
  * Смещения хранятся в data.segmentOffsets как список
  * { segmentIndex, offsetX, offsetY }, поэтому форма линии
  * восстанавливается после сохранения и повторной загрузки схемы.
@@ -42,6 +47,15 @@ const HANDLE_RADIUS = 5
  * оказаться под ручкой, иначе за сегмент не взяться.
  */
 const LABEL_CLEAR = 30
+
+/**
+ * Доля длины пути, на которой стоит подпись.
+ *
+ * Подпись относится к ветви условного перехода, поэтому её место —
+ * рядом с блоком-источником, а не в середине линии: на длинной
+ * ветви текст в центре теряет связь с ромбом.
+ */
+const LABEL_POSITION = 0.14
 
 /**
  * Точка для видимой ручки сегмента.
@@ -69,6 +83,7 @@ function handlePointFor(segment, avoid) {
 
 export default function CustomEdge({
   id,
+  source,
   sourceX,
   sourceY,
   targetX,
@@ -80,6 +95,10 @@ export default function CustomEdge({
   data,
 }) {
   const { setEdges, getZoom } = useReactFlow()
+
+  // Тип узла-источника: подпись нужна только у ветвей «решения».
+  const sourceNode = useNodesData(source)
+  const isDecisionSource = sourceNode?.type === 'decision'
 
   const [editing, setEditing] = useState(false)
   const [value, setValue] = useState(label ?? '')
@@ -134,9 +153,14 @@ export default function CustomEdge({
   const hasOffsets = Object.keys(offsets).length > 0
   const edgePath = hasOffsets ? buildRoundedPath(layout.points) : basePath
 
-  // Подпись стоит ровно посередине нарисованной линии и переезжает
-  // вместе с сегментами: позиция считается уже по смещённой ломаной.
-  const labelPoint = useMemo(() => pointAlongLayout(layout, 0.5), [layout])
+  // Подпись стоит у начала линии, рядом с блоком-источником, и
+  // переезжает вместе с сегментами: позиция считается по смещённой
+  // ломаной. В центре её ставить нельзя — на длинной ветви текст
+  // отрывается от ромба, которому принадлежит условие.
+  const labelPoint = useMemo(
+    () => pointAlongLayout(layout, LABEL_POSITION),
+    [layout],
+  )
 
   // Участки, которые можно тянуть: служебные отводы пропускаем.
   const hitSegments = useMemo(
@@ -262,6 +286,12 @@ export default function CustomEdge({
   }
 
   const text = typeof label === 'string' ? label.trim() : ''
+
+  // Подпись — это значение условия у ветви «решения». У остальных
+  // связей её не показываем, даже если текст сохранён в данных:
+  // старые схемы могли иметь подписи на обычных линиях.
+  const showLabel = isDecisionSource && Boolean(text)
+
   const handlePoint = activeSegment
     ? handlePointFor(activeSegment, labelPoint)
     : null
@@ -281,7 +311,9 @@ export default function CustomEdge({
         className="custom-edge"
         onDoubleClick={(event) => {
           event.stopPropagation()
-          setEditing(true)
+          // Подпись есть только у ветвей «решения»: у остальных связей
+          // ввод текста привёл бы к молчаливой потере данных.
+          if (isDecisionSource) setEditing(true)
         }}
         onMouseLeave={() => {
           if (dragging === null) setHovered(null)
@@ -353,9 +385,9 @@ export default function CustomEdge({
       </g>
 
       {/* Подпись рисуется в HTML-слое: так она остаётся горизонтальной
-          и читаемой независимо от формы линии. Позиция берётся по
-          смещённой ломаной, поэтому подпись едет за сегментами. */}
-      {text && !editing && (
+          и читаемой независимо от формы линии. Показывается только
+          у ветвей блока «решение» — там она обозначает условие. */}
+      {showLabel && !editing && (
         <EdgeLabelRenderer>
           <div
             className="edge-text-label nodrag nopan"
@@ -368,7 +400,7 @@ export default function CustomEdge({
         </EdgeLabelRenderer>
       )}
 
-      {editing && (
+      {editing && isDecisionSource && (
         <EdgeLabelRenderer>
           <div
             className="edge-label-wrapper nodrag nopan"

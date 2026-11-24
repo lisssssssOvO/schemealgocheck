@@ -2,9 +2,14 @@
  * Правая панель редактора: оформление текста выделенного блока
  * и результаты проверки схемы по ГОСТ.
  *
- * Панель ничего не знает о холсте: ошибки и признак успешной
- * проверки приходят пропсами, а клик по ошибке сообщает id
- * проблемного элемента через onNodeClick.
+ * В списке ошибок показывается только человекочитаемое сообщение.
+ * Технические поля (код ошибки и id элемента) скрыты от пользователя.
+ * Если ошибку можно показать на холсте, рядом с сообщением появляется
+ * кнопка «Показать на схеме».
+ *
+ * Панель ничего не знает о холсте: нажатие кнопки передаёт id
+ * проблемного элемента через onNodeClick, а навигацию выполняет
+ * редактор.
  */
 
 // Варианты выравнивания текста внутри блока.
@@ -124,31 +129,31 @@ export default function ValidationPanel({
             Найдено ошибок: {errors?.length ?? 0}
           </p>
           <ul className="error-list">
-            {(errors ?? []).map((error, index) => (
-              <li
-                className={`error-item${error.element_id ? ' error-item--clickable' : ''}`}
-                key={`${error.code}-${error.element_id ?? 'none'}-${index}`}
-                // Клик по ошибке наводит камеру на проблемный блок.
-                onClick={
-                  error.element_id
-                    ? () => onNodeClick?.(error.element_id)
-                    : undefined
-                }
-                title={
-                  error.element_id
-                    ? 'Показать элемент на схеме'
-                    : undefined
-                }
-              >
-                <span className="error-code">{error.code}</span>
-                <span className="error-text">{error.message}</span>
-                {error.element_id && (
-                  <span className="error-element">
-                    Элемент: {error.element_id}
-                  </span>
-                )}
-              </li>
-            ))}
+            {(errors ?? []).map((error, index) => {
+              // Технические поля (code, element_id) пользователю не
+              // показываем: только сообщение и кнопка перехода.
+              const canLocate = Boolean(error.element_id)
+
+              return (
+                <li
+                  className="error-item"
+                  key={`${error.code}-${error.element_id ?? 'none'}-${index}`}
+                >
+                  <span className="error-text">{error.message}</span>
+
+                  {canLocate && (
+                    <button
+                      className="error-locate"
+                      type="button"
+                      onClick={() => onNodeClick?.(error.element_id)}
+                      title="Показать проблемный элемент на схеме"
+                    >
+                      Показать на схеме
+                    </button>
+                  )}
+                </li>
+              )
+            })}
           </ul>
         </>
       )}
