@@ -14,12 +14,6 @@ if TYPE_CHECKING:
 
 
 class Schema(Base):
-    """Сохранённая пользователем схема алгоритма.
-
-    Поле ``data`` хранит схему целиком в виде списка смежности:
-    ``{"nodes": [...], "edges": [...]}``.
-    """
-
     __tablename__ = "schemas"
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -28,7 +22,6 @@ class Schema(Base):
         index=True,
     )
     name: Mapped[str] = mapped_column(String(255))
-    # JSONB выбран вместо JSON ради индексирования и проверки структуры.
     data: Mapped[dict[str, Any]] = mapped_column(JSONB)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),

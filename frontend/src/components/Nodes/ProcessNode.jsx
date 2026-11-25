@@ -1,6 +1,6 @@
 import BaseNode from './BaseNode.jsx'
 
-/** Процесс — обычный прямоугольник. */
+// процесс, прямоугольник
 export default function ProcessNode(props) {
   return <BaseNode {...props} shapeType="process" modifier="process" />
 }

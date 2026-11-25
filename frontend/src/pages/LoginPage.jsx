@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 
 import api, { TOKEN_KEY } from '../api/client.js'
 
+// форма входа
 export default function LoginPage() {
   const navigate = useNavigate()
 
@@ -11,6 +12,7 @@ export default function LoginPage() {
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
 
+  // логинит и сохраняет токен
   async function handleSubmit(event) {
     event.preventDefault()
     setError('')
@@ -21,7 +23,6 @@ export default function LoginPage() {
       localStorage.setItem(TOKEN_KEY, response.data.access_token)
       navigate('/dashboard', { replace: true })
     } catch (err) {
-      // Сообщение сервера полезнее общего «что-то пошло не так».
       setError(
         err.response?.data?.detail ?? 'Не удалось войти. Проверьте подключение.',
       )

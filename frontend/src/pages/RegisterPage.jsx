@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 
 import api from '../api/client.js'
 
+// форма регистрации
 export default function RegisterPage() {
   const navigate = useNavigate()
 
@@ -11,11 +12,11 @@ export default function RegisterPage() {
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
 
+  // создаёт аккаунт и уводит на вход
   async function handleSubmit(event) {
     event.preventDefault()
     setError('')
 
-    // Сервер проверит это же, но лишний запрос ни к чему.
     if (password.length < 6) {
       setError('Пароль должен содержать не меньше 6 символов')
       return

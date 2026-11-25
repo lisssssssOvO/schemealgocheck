@@ -13,20 +13,15 @@ from app.core.config import settings
 
 
 class Base(DeclarativeBase):
-    """Базовый класс для всех ORM-моделей приложения."""
+    pass
 
 
-# Движок создаётся один раз на всё приложение.
-# pool_pre_ping проверяет «живость» соединения перед выдачей из пула.
 engine = create_async_engine(
     settings.DATABASE_URL,
     echo=False,
     pool_pre_ping=True,
 )
 
-# Фабрика асинхронных сессий.
-# expire_on_commit=False, чтобы объекты оставались доступны после коммита
-# (иначе обращение к полям после закрытия сессии вызовет ошибку).
 async_session_maker = async_sessionmaker(
     bind=engine,
     class_=AsyncSession,
@@ -35,8 +30,8 @@ async_session_maker = async_sessionmaker(
 )
 
 
+# выдаёт сессию и закрывает её после запроса
 async def get_db() -> AsyncGenerator[AsyncSession, None]:
-    """Зависимость FastAPI: выдаёт сессию БД и гарантированно её закрывает."""
     async with async_session_maker() as session:
         try:
             yield session
@@ -44,13 +39,10 @@ async def get_db() -> AsyncGenerator[AsyncSession, None]:
             await session.rollback()
             raise
 
-
+# создаёт таблицы при старте
 async def init_db() -> None:
-    """Создаёт таблицы по описанным моделям, если их ещё нет."""
-    # Импорт внутри функции нужен, чтобы модели гарантированно были
-    # зарегистрированы в метаданных Base к моменту create_all,
-    # и чтобы не возникло циклического импорта.
-    from app import models  # noqa: F401
+    # Импорт внутри функции: регистрирует модели в Base.metadata и разрывает цикл импортов.
+    from app import models
 
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)

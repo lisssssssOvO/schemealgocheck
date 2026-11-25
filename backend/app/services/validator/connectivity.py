@@ -1,17 +1,12 @@
-"""Проверки связности и циклов на обратных дугах.
-
-Покрывает достижимость «Конца» из «Начала» (``end_unreachable``),
-островные блоки (``unreachable_node``), цикл без тела
-(``cycle_without_body``) и частичное пересечение циклов
-(``cycles_partial_overlap``).
-"""
+"""Проверки связности и циклов на обратных дугах."""
 
 from typing import Any
 
-from .common import CONNECTOR, DECISION, INVALID_TERMINATOR, START, _error
+from .common import DECISION, INVALID_TERMINATOR, START, _error
 from .graph_utils import _reachable_from
 
 
+# проверяет, что от начала можно дойти до конца
 def _validate_connectivity(
     errors: list[dict[str, Any]],
     checked_ids: list[str],
@@ -21,12 +16,6 @@ def _validate_connectivity(
     adjacency: dict[str, list[str]],
     subprogram_nodes: set[str],
 ) -> None:
-    """Проверки 9 и 10: достижимость концов и отсутствие островов.
-
-    Узлы подпрограмм исключаются: подпрограмма — отдельный фрагмент,
-    вызываемый по ссылке, и не обязана быть достижима из «Начала»
-    основной схемы.
-    """
     reachable = _reachable_from(starts, adjacency)
 
     if starts and ends:
@@ -42,16 +31,8 @@ def _validate_connectivity(
     for node_id in checked_ids:
         if node_types[node_id] == START:
             continue
-        # Соединитель не проверяется: он не участвует в потоке как
-        # блок алгоритма, поэтому требование достижимости к нему
-        # не применяется.
-        if node_types[node_id] == CONNECTOR:
-            continue
-        # Некорректный терминатор уже дал свою ошибку: дополнительно
-        # ругаться на его недостижимость было бы шумом.
         if node_types[node_id] == INVALID_TERMINATOR:
             continue
-        # Узлы подпрограмм живут отдельным фрагментом схемы.
         if node_id in subprogram_nodes:
             continue
         if node_id not in reachable:
@@ -64,12 +45,12 @@ def _validate_connectivity(
             )
 
 
+# ищет цикл без тела и частичные пересечения
 def _validate_cycles(
     errors: list[dict[str, Any]],
     cycles: list[tuple[str, ...]],
     node_types: dict[str, str | None],
 ) -> None:
-    """Проверки 12 и 13: цикл без тела и частичное пересечение циклов."""
     for cycle in cycles:
         if len(cycle) == 1 and node_types.get(cycle[0]) == DECISION:
             errors.append(

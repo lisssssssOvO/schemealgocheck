@@ -1,9 +1,4 @@
-"""Проверки границ цикла (loop_start / loop_end) и их хелперы.
-
-Цикл на схеме обозначается парой блоков: ``loop_start`` открывает
-тело, ``loop_end`` закрывает. Пара связывается по имени
-(``data.loopName``), поэтому имя — обязательный реквизит обоих блоков.
-"""
+"""Проверки границ цикла (loop_start / loop_end) и их хелперы."""
 
 from typing import Any
 
@@ -16,38 +11,23 @@ from .common import (
 from .graph_utils import _reachable_set, _reverse_graph
 
 
+# имя цикла из data
 def _loop_name(node: Any) -> str:
-    """Имя цикла из ``data.loopName``."""
     return _node_data_str(node, "loopName")
 
 
+# условие цикла из data
 def _loop_condition(node: Any) -> str:
-    """Условие цикла из ``data.condition``."""
     return _node_data_str(node, "condition")
 
 
+# узлы между началом и концом цикла
 def _loop_bodies(
     loop_starts: list[str],
     loop_ends: list[str],
     adjacency: dict[str, list[str]],
     start_to_end: dict[str, str],
 ) -> dict[str, set[str]]:
-    """Тело каждого цикла: узлы между его loop_start и loop_end.
-
-    Тело — это пересечение двух множеств:
-
-    * узлы, достижимые из ``loop_start``;
-    * узлы, из которых достижим ``loop_end`` этой же пары.
-
-    Такой подход отсекает всё, что лежит «в обход» цикла: узел, до
-    которого можно дойти от начала, но из которого нельзя прийти к
-    концу, телом не является. Именно это позволяет заметить побег
-    наружу — ребро из тела к такому узлу.
-
-    Границы вложенных циклов в тело входят: они часть внешнего тела.
-    Свой ``loop_end`` в тело не включается — он закрывает цикл.
-    """
-    # Обратный граф: от конца цикла поднимаемся к его предшественникам.
     reverse = _reverse_graph(adjacency)
 
     bodies: dict[str, set[str]] = {}
@@ -68,18 +48,13 @@ def _loop_bodies(
     return bodies
 
 
+# связывает начало и конец по имени
 def _loop_pairs(
     loop_starts: list[str],
     loop_ends: list[str],
     loop_names: dict[str, str],
     adjacency: dict[str, list[str]],
 ) -> tuple[dict[str, str], dict[str, str]]:
-    """Сопоставляет loop_start и loop_end по имени.
-
-    Возвращает две карты: ``start -> end`` и ``end -> start``.
-    Пары строятся только по совпадающему непустому имени; при
-    дубликатах имени берётся первая подходящая концевая граница.
-    """
     start_to_end: dict[str, str] = {}
     end_to_start: dict[str, str] = {}
 
@@ -104,6 +79,7 @@ def _loop_pairs(
     return start_to_end, end_to_start
 
 
+# все проверки циклов
 def _validate_loops(
     errors: list[dict[str, Any]],
     checked_ids: list[str],
@@ -114,13 +90,6 @@ def _validate_loops(
     outgoing: dict[str, list[str]],
     raw_edges: list[tuple[str, str, dict[str, Any]]],
 ) -> None:
-    """Проверки парности, имени, условия, вложенности и изоляции циклов.
-
-    Цикл на схеме обозначается парой блоков: ``loop_start`` открывает
-    тело, ``loop_end`` закрывает. Пара связывается по имени
-    (``data.loopName``), поэтому имя — обязательный реквизит обоих
-    блоков.
-    """
     loop_starts = [
         nid for nid in checked_ids if node_types[nid] == LOOP_START
     ]
@@ -129,8 +98,6 @@ def _validate_loops(
     if not loop_starts and not loop_ends:
         return
 
-    # --- 1. Имя цикла -------------------------------------------------
-    # Имя должно быть у обеих границ и совпадать у парных блоков.
     for node_id in loop_starts + loop_ends:
         if not loop_names.get(node_id):
             errors.append(
@@ -142,10 +109,6 @@ def _validate_loops(
                 )
             )
 
-    # --- 2. Условие цикла ---------------------------------------------
-    # Условие задаётся ровно в одном месте пары: либо у начала, либо
-    # у конца. Оно обязательно, но дублировать его нельзя — иначе
-    # непонятно, какое из двух значений считать рабочим.
     start_to_end, end_to_start = _loop_pairs(
         loop_starts, loop_ends, loop_names, adjacency
     )
@@ -173,7 +136,6 @@ def _validate_loops(
                 )
             )
 
-    # --- 3. Парность --------------------------------------------------
     for start in loop_starts:
         if start not in start_to_end:
             errors.append(
@@ -194,7 +156,6 @@ def _validate_loops(
                 )
             )
 
-    # Имена парных блоков должны совпадать — иначе это разные циклы.
     for start, end in start_to_end.items():
         if loop_names.get(start) != loop_names.get(end):
             errors.append(
@@ -207,8 +168,6 @@ def _validate_loops(
                 )
             )
 
-    # Непарные границы с непустым именем: имя есть, но пары нет.
-    # Это тоже рассогласование имени, а не только отсутствие пары.
     for start in loop_starts:
         if start in start_to_end:
             continue
@@ -237,9 +196,6 @@ def _validate_loops(
                 )
             )
 
-    # --- 4. Вложенность -----------------------------------------------
-    # Циклы вкладываются как скобки: либо не пересекаются, либо один
-    # целиком внутри другого. Частичное пересечение — ошибка.
     bodies = _loop_bodies(loop_starts, loop_ends, adjacency, start_to_end)
     ordered = [s for s in loop_starts if bodies.get(s)]
 
@@ -250,7 +206,6 @@ def _validate_loops(
             common = first_body & second_body
             if not common:
                 continue
-            # Полное вложение в любую сторону допустимо.
             if first_body <= second_body or second_body <= first_body:
                 continue
             errors.append(
@@ -265,13 +220,8 @@ def _validate_loops(
                 )
             )
 
-    # --- 5. Тело цикла не пустое --------------------------------------
-    # Между началом и концом должен быть хотя бы один блок. Прямая
-    # связь loop_start -> loop_end означает цикл без операций.
     for start, end in start_to_end.items():
         body = bodies.get(start, set())
-        # Тело без самого начала и без границы цикла — это блоки
-        # внутри. Если их нет, цикл ничего не делает.
         inner = {nid for nid in body if nid != start}
         if not inner:
             errors.append(
@@ -285,16 +235,6 @@ def _validate_loops(
                 )
             )
 
-    # --- 6. Изоляция тела цикла ---------------------------------------
-    # Из тела можно выйти только через собственный loop_end. Перехода
-    # на границу другого цикла здесь быть не может: всё, что лежит
-    # внутри проверяемого тела (в том числе границы вложенных циклов),
-    # уже покрыто условием `target in body`. Поэтому стрелка блока из
-    # тела «a» к loop_end «b» — внешнего, соседнего или вложенного —
-    # остаётся побегом.
-    #
-    # Раньше здесь стояла общая поблажка `target in loop_bounds`, и
-    # блок из одного цикла мог безнаказанно вести к концу другого.
     for start, end in start_to_end.items():
         body = bodies.get(start, set())
         if not body:

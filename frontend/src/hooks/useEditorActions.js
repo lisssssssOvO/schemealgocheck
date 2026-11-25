@@ -8,18 +8,7 @@ import {
   createNode,
 } from '../lib/graph.js'
 
-/**
- * Действия редактора: правка данных блоков и связей, соединения,
- * выделение и переход к проблемному элементу схемы.
- *
- * Всё, что здесь меняет схему, заканчивается вызовом commitHistory —
- * поэтому правки попадают в историю одной записью на действие.
- *
- * Колбэки для узлов должны быть стабильными между рендерами: иначе
- * каждый рендер создавал бы новые data и узлы дёргались. Поэтому всё
- * обёрнуто в useCallback и вынесено в ref-объекты для тех хуков,
- * которые вызываются раньше этого.
- */
+// правки данных, связи и переход к ошибкам
 export default function useEditorActions({
   nodes,
   edges,
@@ -34,23 +23,17 @@ export default function useEditorActions({
   interactionHandlersRef,
   statusRef,
 }) {
-  // Сеттеры объявлены в useEditorSave, который вызывается позже,
-  // поэтому обращаемся к ним через ref: к моменту действий
-  // пользователя они уже заполнены.
+  // чистит результат проверки через ref
   const clearCheckResult = useCallback(() => {
     statusRef.current.setCheckResult?.(null)
   }, [statusRef])
 
+  // чистит сообщение через ref
   const clearMessage = useCallback(() => {
     statusRef.current.setMessage?.(null)
   }, [statusRef])
 
-  /**
-   * Меняет оформление текста у выделенного блока.
-   *
-   * Настройки хранятся в data узла (fontSize, textAlign), поэтому
-   * сохраняются вместе со схемой и переживают перезагрузку.
-   */
+  // меняет шрифт и выравнивание узла
   const setNodeTextStyle = useCallback(
     (patch) => {
       if (!selectedNode) return
@@ -66,10 +49,7 @@ export default function useEditorActions({
     [selectedNode, setNodes, commitHistory],
   )
 
-  // Колбэк правки текста должен быть стабильным между рендерами,
-  // иначе каждый рендер создавал бы новые data и узлы дёргались.
-  // Снимок истории берётся здесь: колбэк вызывается один раз,
-  // когда пользователь закончил ввод (Enter или клик мимо).
+  // правит подпись узла
   const handleLabelChange = useCallback(
     (nodeId, label) => {
       setNodes((current) =>
@@ -79,19 +59,13 @@ export default function useEditorActions({
             : node,
         ),
       )
-      // После правки результата проверки уже нет — он устарел.
       clearCheckResult()
       setTimeout(() => commitHistory(), 0)
     },
     [setNodes, commitHistory, clearCheckResult],
   )
 
-  /**
-   * Правка произвольных полей узла.
-   *
-   * Используется границами цикла: имя (`loopName`) и условие
-   * (`condition`) хранятся в data рядом с подписью.
-   */
+  // правит произвольные поля в data
   const handleNodeDataChange = useCallback(
     (nodeId, patch) => {
       setNodes((current) =>
@@ -107,6 +81,7 @@ export default function useEditorActions({
     [setNodes, commitHistory, clearCheckResult],
   )
 
+  // правит подпись ребра
   const handleEdgeLabelChange = useCallback(
     (edgeId, label) => {
       setEdges((current) =>
@@ -120,21 +95,16 @@ export default function useEditorActions({
     [setEdges, commitHistory, clearCheckResult],
   )
 
-  // Колбэки жеста передаются в data узла: через них NodeResizer
-  // сообщает о начале и конце изменения размера.
-  // Объявлены здесь, потому что нужны уже при загрузке схемы.
   const interactionHandlers = useMemo(
     () => ({
       onInteractionStart: beginInteraction,
       onInteractionEnd: endInteraction,
-      // Правка полей-реквизитов (имя цикла, условие).
       onDataChange: handleNodeDataChange,
     }),
     [beginInteraction, endInteraction, handleNodeDataChange],
   )
 
-  // Ссылки нужны восстановлению истории и загрузке схемы: они живут
-  // выше по коду, где эти обработчики ещё не объявлены.
+  // Ссылки нужны хукам, объявленным выше: история и загрузка читают их до создания обработчиков.
   useEffect(() => {
     handleLabelChangeRef.current = handleLabelChange
     handleEdgeLabelChangeRef.current = handleEdgeLabelChange
@@ -148,8 +118,7 @@ export default function useEditorActions({
     interactionHandlersRef,
   ])
 
-  // --- Соединения ---------------------------------------------------
-  // Новое ребро создаётся без подписи: условие вводит пользователь.
+  // добавляет новую связь
   const onConnect = useCallback(
     (connection) => {
       setEdges((current) =>
@@ -168,14 +137,7 @@ export default function useEditorActions({
     [setEdges, handleEdgeLabelChange, commitHistory, clearCheckResult],
   )
 
-  /**
-   * Правила допустимых соединений.
-   *
-   * Разрешаем тянуть ветвь от маркера: он служебный узел на линии,
-   * и по ГОСТ 4.3.1.1 от него можно показать дополнительный выход.
-   * Остальные правила остаются по умолчанию: соединение не с самим
-   * собой и без дублей.
-   */
+  // не даёт соединить узел с собой и дубли
   const isValidConnection = useCallback(
     (connection) => {
       if (connection.source === connection.target) return false
@@ -192,6 +154,7 @@ export default function useEditorActions({
     [edges],
   )
 
+  // добавляет блок на холст со смещением
   const addNode = useCallback(
     (type) => {
       setNodes((current) => {
@@ -216,15 +179,13 @@ export default function useEditorActions({
     ],
   )
 
-  // --- Переход к проблемному элементу -------------------------------
-  // Экземпляр React Flow нужен, чтобы навести камеру на проблемный
-  // элемент при клике по ошибке проверки.
   const flowRef = useRef(null)
+  // запоминает экземпляр React Flow
   const onInit = useCallback((instance) => {
     flowRef.current = instance
   }, [])
 
-  /** Центр узла в координатах холста. */
+  // считает центр узла
   const nodeCenter = useCallback((node) => {
     const width = node.measured?.width ?? node.width ?? DEFAULT_NODE_WIDTH
     const height = node.measured?.height ?? node.height ?? DEFAULT_NODE_HEIGHT
@@ -234,16 +195,8 @@ export default function useEditorActions({
     }
   }, [])
 
-  /**
-   * Временно подсвечивает элемент схемы.
-   *
-   * Класс ставится на DOM-элемент React Flow: у узлов и рёбер свои
-   * обёртки с data-id. Через 2.5 с класс снимается. Императивная
-   * правка DOM здесь уместна: подсветка живёт секунды и не является
-   * частью данных схемы, поэтому не должна попадать в состояние
-   * узлов и в историю изменений.
-   */
   const highlightRef = useRef(null)
+  // подсвечивает элемент на пару секунд
   const highlightElement = useCallback((elementId, kind) => {
     if (highlightRef.current) {
       clearTimeout(highlightRef.current.timer)
@@ -255,9 +208,7 @@ export default function useEditorActions({
         ? `.react-flow__edge[data-id="${CSS.escape(elementId)}"]`
         : `.react-flow__node[data-id="${CSS.escape(elementId)}"]`
 
-    // Класс ставим в следующем кадре: выделение узла через setNodes
-    // вызывает перерисовку React, и className элемента перезаписывается.
-    // Если применить класс сразу, React его сотрёт в том же тике.
+    // ставит класс подсветки в следующем кадре
     const apply = () => {
       const node = document.querySelector(selector)
       if (!node) return
@@ -274,14 +225,7 @@ export default function useEditorActions({
     requestAnimationFrame(() => requestAnimationFrame(apply))
   }, [])
 
-  /**
-   * Показывает проблемный элемент из списка ошибок.
-   *
-   * Универсально работает и для узлов, и для рёбер:
-   * - узел — центрируем камеру на его центре;
-   * - ребро — берём его узлы source и target и центрируем камеру
-   *   на середине отрезка между их центрами.
-   */
+  // наводит камеру на проблемный элемент
   const focusElement = useCallback(
     (elementId) => {
       const instance = flowRef.current
@@ -305,8 +249,6 @@ export default function useEditorActions({
       const target = instance.getNode(edge.target)
       if (!source || !target) return
 
-      // Середина между центрами концевых блоков — там же проходит
-      // линия ребра, поэтому камера показывает саму стрелку.
       const from = nodeCenter(source)
       const to = nodeCenter(target)
       instance.setCenter((from.x + to.x) / 2, (from.y + to.y) / 2, {

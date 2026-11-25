@@ -20,12 +20,12 @@ from app.schemas.auth import TokenResponse, UserLogin, UserRegister
 router = APIRouter(prefix="/auth", tags=["auth"])
 
 
+# создаёт пользователя, если логин свободен
 @router.post("/register", status_code=status.HTTP_201_CREATED)
 async def register(
     payload: UserRegister,
     db: AsyncSession = Depends(get_db),
 ) -> dict[str, Any]:
-    """Создаёт нового пользователя с уникальным логином."""
     existing = await db.scalar(select(User).where(User.login == payload.login))
     if existing is not None:
         raise HTTPException(
@@ -42,8 +42,6 @@ async def register(
     try:
         await db.commit()
     except IntegrityError:
-        # Страховка от гонки: два запроса прошли проверку одновременно
-        # и оба пытаются вставить один и тот же логин.
         await db.rollback()
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -58,25 +56,21 @@ async def register(
     }
 
 
+# проверяет пароль и выдаёт JWT
 @router.post("/login", response_model=TokenResponse)
 async def login(
     payload: UserLogin,
     db: AsyncSession = Depends(get_db),
 ) -> TokenResponse:
-    """Проверяет логин и пароль, возвращает JWT-токен."""
     user = await db.scalar(select(User).where(User.login == payload.login))
 
     if user is None:
-        # Пользователя нет, но проверку пароля всё равно выполняем —
-        # на фиктивном хеше. Иначе время ответа выдавало бы,
-        # зарегистрирован ли такой логин.
+        # Проверяем пароль на фиктивном хеше: иначе по времени ответа видно, есть ли логин.
         verify_password_dummy(payload.password)
         password_ok = False
     else:
         password_ok = verify_password(payload.password, user.password_hash)
 
-    # Одинаковый ответ для «нет такого логина» и «неверный пароль»,
-    # чтобы нельзя было перебором выяснить существующие логины.
     if not password_ok:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,

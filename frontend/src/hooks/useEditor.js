@@ -8,28 +8,7 @@ import useEditorExport from './useEditorExport.js'
 import useEditorHistory from './useEditorHistory.js'
 import useEditorSave from './useEditorSave.js'
 
-/**
- * Вся логика редактора схемы.
- *
- * Хук держит состояние холста и собирает результат пяти тематических
- * подхуков. Порядок вызова задан зависимостями между ними:
- *
- * 1. история — создаёт `snapshot` и `commitHistory`;
- * 2. буфер — пользуется `snapshot`/`commitHistory`;
- * 3. действия — создаёт обработчики правки и заполняет ref-объекты;
- * 4. сохранение — читает эти ref при загрузке схемы;
- * 5. экспорт — пользуется обработчиками и сеттерами сообщений.
- *
- * Порядок важен и для эффектов: React выполняет их в порядке
- * объявления, поэтому загрузка в подхуке сохранения видит уже
- * заполненные `handleLabelChangeRef` и `interactionHandlersRef`.
- *
- * Страница остаётся тонкой: она только раскладывает разметку и
- * передаёт значения в Toolbar, ValidationPanel и ReactFlow.
- *
- * Поведение и порядок вызовов сохранены прежними — это перенос
- * кода, а не переработка алгоритмов.
- */
+// собирает все подхуки редактора в один
 export default function useEditor() {
   const navigate = useNavigate()
   const { id } = useParams()
@@ -39,24 +18,18 @@ export default function useEditor() {
 
   const [name, setName] = useState('Новая схема')
 
-  // Выделенный блок — для панели форматирования текста.
   const selectedNode = nodes.find((node) => node.selected) ?? null
 
-  // Ссылки на обработчики и сеттеры нужны подхукам, которые вызываются
-  // раньше объявления самих обработчиков. Заполняются эффектами.
   const handleLabelChangeRef = useRef(null)
   const handleEdgeLabelChangeRef = useRef(null)
   const interactionHandlersRef = useRef({})
   const statusRef = useRef({ setMessage: null, setCheckResult: null })
 
-  // Прокси для сброса результата проверки: настоящий сеттер объявлен
-  // в useEditorSave. К моменту любого действия пользователя он уже
-  // опубликован в statusRef.
+  // сбрасывает старый результат проверки
   const clearCheckResult = useCallback(() => {
     statusRef.current.setCheckResult?.(null)
   }, [])
 
-  // 1. История: снимки, undo/redo, жесты.
   const history = useEditorHistory({
     nodes,
     edges,
@@ -67,7 +40,6 @@ export default function useEditor() {
     interactionHandlersRef,
   })
 
-  // 2. Буфер обмена: копирование и вставка.
   const clipboard = useEditorClipboard({
     nodes,
     edges,
@@ -80,9 +52,6 @@ export default function useEditor() {
     handleEdgeLabelChangeRef,
   })
 
-  // 3. Действия с данными: правки, соединения, выделение.
-  // Объявлены до сохранения: их эффект заполняет ref-объекты, которые
-  // загрузка схемы читает при открытии.
   const actions = useEditorActions({
     nodes,
     edges,
@@ -98,7 +67,6 @@ export default function useEditor() {
     statusRef,
   })
 
-  // 4. Сохранение, загрузка и проверка схемы.
   const save = useEditorSave({
     id,
     name,
@@ -113,7 +81,6 @@ export default function useEditor() {
     statusRef,
   })
 
-  // 5. Экспорт и импорт файлов.
   const exporter = useEditorExport({
     nodes,
     edges,
@@ -126,12 +93,11 @@ export default function useEditor() {
     interactionHandlers: actions.interactionHandlers,
   })
 
-  // Горячие клавиши. Пропускаем события, когда пользователь печатает
-  // в поле ввода: там Ctrl+C/V/Z должны работать по-своему.
   const { undo, redo } = history
   const { copySelection, pasteSelection } = clipboard
 
   useEffect(() => {
+    // обрабатывает Ctrl+Z/Y/C/V
     function onKeyDown(event) {
       const target = event.target
       const tag = target?.tagName
@@ -165,7 +131,6 @@ export default function useEditor() {
   }, [undo, redo, copySelection, pasteSelection])
 
   return {
-    // Холст.
     nodes,
     edges,
     onNodesChange,
@@ -174,7 +139,6 @@ export default function useEditor() {
     isValidConnection: actions.isValidConnection,
     onInit: actions.onInit,
 
-    // Действия.
     addNode: actions.addNode,
     undo: history.undo,
     redo: history.redo,
@@ -184,7 +148,6 @@ export default function useEditor() {
     beginInteraction: history.beginInteraction,
     endInteraction: history.endInteraction,
 
-    // Шапка и левая панель.
     name,
     setName,
     message: save.message,
@@ -193,18 +156,15 @@ export default function useEditor() {
     exporting: exporter.exporting,
     goBack: save.goBack,
 
-    // Загрузка.
     loading: save.loading,
     loadError: save.loadError,
 
-    // Правая панель.
     selectedNode,
     setNodeTextStyle: actions.setNodeTextStyle,
     focusNode: actions.focusElement,
     valid: save.valid,
     errors: save.errors,
 
-    // Операции.
     handleSave: save.handleSave,
     handleValidate: save.handleValidate,
     handleExportSvg: exporter.handleExportSvg,

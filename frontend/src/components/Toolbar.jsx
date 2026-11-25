@@ -2,13 +2,7 @@ import { useRef } from 'react'
 
 import ShapeSvg from './Nodes/NodeShape.jsx'
 
-/**
- * Миниатюра фигуры для панели инструментов.
- *
- * Кнопка выглядит как сам символ ГОСТ, а название написано внутри
- * миниатюры. Форма рисуется тем же ShapeSvg, что и на холсте,
- * поэтому панель всегда соответствует реальному виду блока.
- */
+// кнопка-миниатюра блока в панели
 function ToolThumb({ type, label, onAdd }) {
   const isTerminator = type === 'terminator'
 
@@ -29,9 +23,6 @@ function ToolThumb({ type, label, onAdd }) {
   )
 }
 
-// --- Инструменты панели ----------------------------------------------
-// Состав строго по docs/gost_19_701_90.md: символы данных (раздел 3),
-// символы процесса (раздел 4) и специальные символы (раздел 6).
 const TOOL_GROUPS = [
   {
     title: 'Символы данных',
@@ -49,32 +40,13 @@ const TOOL_GROUPS = [
   },
   {
     title: 'Специальные символы',
-    // «Начало» и «Конец» — одна фигура с разным текстом, поэтому
-    // на панели одна кнопка: роль блок получит, когда пользователь
-    // впишет «Начало» или «Конец» в подпись.
     tools: [{ type: 'terminator', label: 'Терминатор' }],
   },
 ]
 
-/**
- * Оформление редактора: шапка со всеми действиями и колонка блоков.
- *
- * Холст и правая панель передаются дочерними элементами. Так
- * сохраняется прежняя структура страницы:
- *
- *   .editor-page
- *     header.editor-header
- *     .editor-body
- *       aside.editor-toolbar
- *       {children} — холст и панель проверки
- *
- * Компонент чисто презентационный: действия приходят колбэками,
- * поэтому о состоянии схемы он ничего не знает.
- */
+// шапка с действиями и панель блоков
 export default function Toolbar({
-  // Действия панели блоков.
   onAddNode,
-  // Действия шапки.
   onSave,
   onLoad,
   onExportPng,
@@ -82,13 +54,11 @@ export default function Toolbar({
   onValidate,
   onDownloadJson,
   onUploadJson,
-  // Навигация и история.
   onBack,
   onUndo,
   onRedo,
   canUndo,
   canRedo,
-  // Состояние для отрисовки.
   name,
   onNameChange,
   message,
@@ -97,20 +67,18 @@ export default function Toolbar({
   exporting,
   children,
 }) {
-  // Скрытый input для выбора JSON-файла.
   const fileInputRef = useRef(null)
 
-  /** Открывает диалог выбора файла. */
+  // открывает выбор JSON-файла
   function handleLoadClick() {
     onLoad?.()
-    // Сбрасываем значение, чтобы повторный выбор того же файла
-    // тоже вызывал onChange.
     if (fileInputRef.current) {
       fileInputRef.current.value = ''
       fileInputRef.current.click()
     }
   }
 
+  // отдаёт выбранный файл наверх
   function handleFileChange(event) {
     const file = event.target.files?.[0]
     if (file) onUploadJson?.(file)
@@ -127,7 +95,6 @@ export default function Toolbar({
           ← Назад
         </button>
 
-        {/* История: отмена и повтор. Кнопки дублируют Ctrl+Z / Ctrl+Y. */}
         <div className="header-group">
           <button
             className="button button-secondary button-icon"
@@ -188,8 +155,6 @@ export default function Toolbar({
           {saving ? 'Сохранение…' : 'Сохранить'}
         </button>
 
-        {/* Работа с файлами и экспорт — в шапке, чтобы левая панель
-            осталась только списком фигур. */}
         <div className="header-divider" aria-hidden="true" />
 
         <div className="header-group">

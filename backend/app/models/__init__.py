@@ -1,8 +1,4 @@
-"""ORM-модели приложения.
-
-Импорты нужны, чтобы все модели регистрировались в метаданных Base
-до вызова create_all() из app.database.
-"""
+"""ORM-модели приложения."""
 
 from app.models.schema import Schema
 from app.models.user import User

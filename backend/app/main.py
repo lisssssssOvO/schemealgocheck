@@ -10,11 +10,9 @@ from app.core.config import settings
 from app.database import init_db
 
 
+# поднимает БД на старте приложения
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Действия при старте и остановке приложения."""
-    # При старте создаём таблицы, если их ещё нет. Для больших проектов
-    # обычно переходят на миграции (Alembic), здесь этого достаточно.
     await init_db()
     yield
 
@@ -33,16 +31,13 @@ app.add_middleware(
 )
 
 
+# отвечает ok, если сервер жив
 @app.get("/health")
 async def health() -> dict[str, str]:
-    """Простая проверка, что сервер жив."""
     return {"status": "ok"}
 
 
 if __name__ == "__main__":
-    # Запуск без uvicorn в командной строке: `python -m app.main`.
-    # Порт берётся из настроек (BACKEND_PORT), чтобы совпадать
-    # с прокси фронтенда.
     import uvicorn
 
     uvicorn.run(

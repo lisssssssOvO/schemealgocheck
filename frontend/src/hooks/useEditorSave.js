@@ -8,17 +8,7 @@ import {
   stripHandlers,
 } from '../lib/graph.js'
 
-/**
- * Загрузка, сохранение и проверка схемы.
- *
- * Хук владеет состоянием сетевых операций: `loading`, `loadError`,
- * `saving`, `message`, `checking`, `checkResult`. Он же отдаёт
- * странице готовые `valid` и `errors` для правой панели.
- *
- * Загрузка подключает обработчики правки заново, поэтому берёт их из
- * ref-объектов: объявлены они в useEditorActions, который вызывается
- * позже. К моменту ответа сервера ref уже заполнены эффектом.
- */
+// загрузка, сохранение и проверка схемы
 export default function useEditorSave({
   id,
   name,
@@ -42,15 +32,12 @@ export default function useEditorSave({
   const [checking, setChecking] = useState(false)
   const [checkResult, setCheckResult] = useState(null)
 
-  // Настоящие сеттеры публикуем в statusRef: подхуки, вызванные выше,
-  // обращаются к ним через прокси. К моменту действий пользователя
-  // эффект уже отработал.
+  // Сохраняем функции в statusRef, чтобы другие хуки могли их вызвать.
   useEffect(() => {
     statusRef.current.setMessage = setMessage
     statusRef.current.setCheckResult = setCheckResult
   }, [statusRef])
 
-  // --- Загрузка схемы по id -----------------------------------------
   useEffect(() => {
     if (!id) {
       setLoading(false)
@@ -70,6 +57,7 @@ export default function useEditorSave({
 
         setName(schema.name ?? 'Без названия')
 
+        // Берем обработчики из ref, потому что они создаются позже в useEditorActions.
         setNodes(
           normalizeNodes(
             data.nodes ?? [],
@@ -106,7 +94,7 @@ export default function useEditorSave({
     setEdges,
   ])
 
-  // --- Сохранение ---------------------------------------------------
+  // сохраняет схему в БД
   const handleSave = useCallback(async () => {
     setSaving(true)
     setMessage(null)
@@ -138,7 +126,7 @@ export default function useEditorSave({
     }
   }, [nodes, edges, name, id, navigate])
 
-  // --- Проверка по ГОСТ ---------------------------------------------
+  // проверяет схему по ГОСТу
   const handleValidate = useCallback(async () => {
     setChecking(true)
     setCheckResult(null)
@@ -162,7 +150,7 @@ export default function useEditorSave({
     }
   }, [nodes, edges])
 
-  /** Возврат к списку схем. */
+  // возвращает к списку схем
   const goBack = useCallback(() => navigate('/dashboard'), [navigate])
 
   return {
@@ -177,7 +165,6 @@ export default function useEditorSave({
     handleSave,
     handleValidate,
     goBack,
-    // Готовые значения для правой панели.
     valid: checkResult ? checkResult.valid : null,
     errors: checkResult?.errors ?? [],
   }

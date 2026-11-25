@@ -17,55 +17,18 @@ import {
   readOffsets,
 } from '../../lib/edgeGeometry.js'
 
-/**
- * Ребро схемы с редактируемой подписью и перетаскиванием сегментов.
- *
- * Линия всегда привязана к блокам: начало и конец берутся из
- * sourceX/sourceY и targetX/targetY, которые React Flow вычисляет по
- * точкам соединения узлов. Пользователь может потянуть за любой
- * участок ломаной и отодвинуть его от блоков, но концы линии при
- * этом остаются на месте — связь не разрывается.
- *
- * Подпись показывается только у ветвей блока «решение»: по ГОСТ
- * 4.3.1.2 условный переход помечается значением условия, а обычные
- * связи между блоками не подписываются.
- *
- * Смещения хранятся в data.segmentOffsets как список
- * { segmentIndex, offsetX, offsetY }, поэтому форма линии
- * восстанавливается после сохранения и повторной загрузки схемы.
- * Схемы без этого поля рисуются обычной ломаной.
- */
-
-/** Толщина невидимой полосы захвата сегмента, px. */
 const HIT_WIDTH = 18
 
-/** Радиус видимой ручки сегмента, px. */
 const HANDLE_RADIUS = 5
 
-/**
- * Минимальное расстояние от ручки до подписи: подпись не должна
- * оказаться под ручкой, иначе за сегмент не взяться.
- */
 const LABEL_CLEAR = 30
 
-/**
- * Доля длины пути, на которой стоит подпись.
- *
- * Подпись относится к ветви условного перехода, поэтому её место —
- * рядом с блоком-источником, а не в середине линии: на длинной
- * ветви текст в центре теряет связь с ромбом.
- */
 const LABEL_POSITION = 0.14
 
-/**
- * Точка для видимой ручки сегмента.
- *
- * Обычно это середина участка. Если середина слишком близко к
- * подписи, ручка сдвигается вдоль сегмента — подпись остаётся
- * читаемой, а сегмент по-прежнему можно тянуть.
- */
+// ищет место для ручки сегмента
 function handlePointFor(segment, avoid) {
   const { a, b } = segment
+  // точка на отрезке по доле длины
   const at = (t) => ({
     x: a.x + (b.x - a.x) * t,
     y: a.y + (b.y - a.y) * t,
@@ -81,6 +44,7 @@ function handlePointFor(segment, avoid) {
     : nearerEnd
 }
 
+// ребро с подписью и перетаскиванием сегментов
 export default function CustomEdge({
   id,
   source,
@@ -96,19 +60,15 @@ export default function CustomEdge({
 }) {
   const { setEdges, getZoom } = useReactFlow()
 
-  // Тип узла-источника: подпись нужна только у ветвей «решения».
   const sourceNode = useNodesData(source)
   const isDecisionSource = sourceNode?.type === 'decision'
 
   const [editing, setEditing] = useState(false)
   const [value, setValue] = useState(label ?? '')
 
-  // Сегмент под курсором и сегмент, который сейчас тянут.
   const [hovered, setHovered] = useState(null)
   const [dragging, setDragging] = useState(null)
 
-  // Смещения во время перетаскивания живут локально: состояние всего
-  // холста не нужно дёргать на каждый пиксель движения.
   const [draft, setDraft] = useState(null)
 
   const inputRef = useRef(null)
@@ -125,7 +85,6 @@ export default function CustomEdge({
     }
   }, [editing])
 
-  // Базовый путь без смещений: из него берутся опорные точки ломаной.
   const [basePath] = getSmoothStepPath({
     sourceX,
     sourceY,
@@ -148,21 +107,14 @@ export default function CustomEdge({
     [basePoints, offsets],
   )
 
-  // Без смещений отдаём штатный путь — он гарантированно совпадает
-  // с прежним видом линии.
   const hasOffsets = Object.keys(offsets).length > 0
   const edgePath = hasOffsets ? buildRoundedPath(layout.points) : basePath
 
-  // Подпись стоит у начала линии, рядом с блоком-источником, и
-  // переезжает вместе с сегментами: позиция считается по смещённой
-  // ломаной. В центре её ставить нельзя — на длинной ветви текст
-  // отрывается от ромба, которому принадлежит условие.
   const labelPoint = useMemo(
     () => pointAlongLayout(layout, LABEL_POSITION),
     [layout],
   )
 
-  // Участки, которые можно тянуть: служебные отводы пропускаем.
   const hitSegments = useMemo(
     () => layout.segments.filter((segment) => segment.baseIndex >= 0),
     [layout.segments],
@@ -175,7 +127,7 @@ export default function CustomEdge({
       : hitSegments.find((segment) => segment.baseIndex === activeIndex) ??
         null
 
-  /** Сохраняет смещения в data ребра — без изменения source/target. */
+  // записывает смещения сегментов в data ребра
   const commitOffsets = useCallback(
     (map) => {
       const list = offsetsToList(map)
@@ -183,8 +135,6 @@ export default function CustomEdge({
       setEdges((current) =>
         current.map((edge) => {
           if (edge.id !== id) return edge
-          // Пустой список не храним: у схемы без изгибов не должно
-          // появляться лишних полей.
           const { segmentOffsets, ...rest } = edge.data ?? {}
           return {
             ...edge,
@@ -196,13 +146,7 @@ export default function CustomEdge({
     [id, setEdges],
   )
 
-  /**
-   * Начало перетаскивания сегмента.
-   *
-   * Сегмент двигается только поперёк себя: горизонтальный — вверх-вниз,
-   * вертикальный — влево-вправо. Так линия остаётся ортогональной,
-   * а соседние участки подстраиваются и не дают ей разорваться.
-   */
+  // начинает тянуть сегмент за собой
   const onSegmentMouseDown = useCallback(
     (event, segment) => {
       if (event.button !== 0) return
@@ -225,19 +169,16 @@ export default function CustomEdge({
       setHovered(index)
       setDraft({ ...stored })
 
+      // двигает сегмент поперёк себя
       function onMouseMove(moveEvent) {
         const drag = dragRef.current
         if (!drag) return
 
-        // Движение мыши приходит в экранных пикселях, а координаты
-        // ребра — в координатах холста. Делим на масштаб, иначе при
-        // зуме линия убегала бы быстрее курсора.
+        // Экранные пиксели делим на масштаб: иначе при зуме линия бежит за курсором.
         const zoom = getZoom() || 1
         const deltaX = (moveEvent.clientX - drag.startX) / zoom
         const deltaY = (moveEvent.clientY - drag.startY) / zoom
 
-        // Направление перетаскивания не должно менять тип участка:
-        // горизонтальный сдвигаем только по Y, вертикальный — по X.
         const next = { ...stored }
         next[drag.index] = drag.vertical
           ? { x: clamp(drag.base.x + deltaX), y: 0 }
@@ -245,14 +186,13 @@ export default function CustomEdge({
         setDraft(next)
       }
 
+      // фиксирует смещение после жеста
       function onMouseUp() {
         window.removeEventListener('mousemove', onMouseMove)
         window.removeEventListener('mouseup', onMouseUp)
         dragRef.current = null
         setDragging(null)
 
-        // Фиксируем результат и сразу убираем черновик: состояние
-        // ребра обновится в том же рендере, поэтому линия не мигнёт.
         setDraft((current) => {
           if (current) commitOffsets(current)
           return null
@@ -265,6 +205,7 @@ export default function CustomEdge({
     [stored, commitOffsets, getZoom],
   )
 
+  // сохраняет подпись ребра
   function commitLabel() {
     setEditing(false)
     const trimmed = value.trim()
@@ -274,6 +215,7 @@ export default function CustomEdge({
     }
   }
 
+  // Enter сохраняет подпись, Escape отменяет
   function handleKeyDown(event) {
     if (event.key === 'Enter') {
       event.preventDefault()
@@ -287,19 +229,13 @@ export default function CustomEdge({
 
   const text = typeof label === 'string' ? label.trim() : ''
 
-  // Подпись — это значение условия у ветви «решения». У остальных
-  // связей её не показываем, даже если текст сохранён в данных:
-  // старые схемы могли иметь подписи на обычных линиях.
   const showLabel = isDecisionSource && Boolean(text)
 
   const handlePoint = activeSegment
     ? handlePointFor(activeSegment, labelPoint)
     : null
 
-  // Цвет линии задаётся атрибутом, а не только через CSS: при экспорте
-  // в SVG/PNG внешние стили не попадают в файл, и линия осталась бы
-  // невидимой. Подсветка выделенного ребра добавляется поверх через
-  // CSS — в картинку она не попадёт.
+  // Цвет атрибутом, а не через CSS: при экспорте в SVG/PNG внешние стили не попадают.
   const edgeStyle = {
     stroke: '#64748b',
     strokeWidth: 1.5,
@@ -311,17 +247,12 @@ export default function CustomEdge({
         className="custom-edge"
         onDoubleClick={(event) => {
           event.stopPropagation()
-          // Подпись есть только у ветвей «решения»: у остальных связей
-          // ввод текста привёл бы к молчаливой потере данных.
           if (isDecisionSource) setEditing(true)
         }}
         onMouseLeave={() => {
           if (dragging === null) setHovered(null)
         }}
       >
-        {/* Широкая невидимая линия по всей длине: по тонкой линии
-            трудно попасть двойным кликом, да и наведение работает
-            чуть шире самих сегментов. */}
         <path
           d={edgePath}
           fill="none"
@@ -330,10 +261,6 @@ export default function CustomEdge({
           className="custom-edge-hit"
         />
 
-        {/* Линия рисуется своим path, а не через BaseEdge: BaseEdge
-            берёт цвет только из CSS, и при экспорте в SVG/PNG обводка
-            терялась. Здесь цвет и толщина заданы атрибутами, поэтому
-            линия видна и в файле. */}
         <path
           id={id}
           d={edgePath}
@@ -343,7 +270,6 @@ export default function CustomEdge({
           className="react-flow__edge-path custom-edge-line"
         />
 
-        {/* Подсветка сегмента под курсором. */}
         {activeSegment && (
           <path
             d={`M${activeSegment.a.x} ${activeSegment.a.y}L${activeSegment.b.x} ${activeSegment.b.y}`}
@@ -351,9 +277,6 @@ export default function CustomEdge({
           />
         )}
 
-        {/* Полосы захвата: по одной на каждый участок ломаной.
-            Идут после BaseEdge: его невидимая полоса перехвата
-            событий иначе закрывала бы сегменты снизу. */}
         {hitSegments.map((segment) => (
           <path
             key={`${segment.baseIndex}-${segment.a.x}-${segment.a.y}`}
@@ -373,7 +296,6 @@ export default function CustomEdge({
           </path>
         ))}
 
-        {/* Видимая ручка активного сегмента. */}
         {handlePoint && (
           <circle
             cx={handlePoint.x}
@@ -384,9 +306,6 @@ export default function CustomEdge({
         )}
       </g>
 
-      {/* Подпись рисуется в HTML-слое: так она остаётся горизонтальной
-          и читаемой независимо от формы линии. Показывается только
-          у ветвей блока «решение» — там она обозначает условие. */}
       {showLabel && !editing && (
         <EdgeLabelRenderer>
           <div

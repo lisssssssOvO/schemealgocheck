@@ -6,24 +6,18 @@ import EditorPage from './pages/EditorPage.jsx'
 import LoginPage from './pages/LoginPage.jsx'
 import RegisterPage from './pages/RegisterPage.jsx'
 
-/**
- * Пропускает дальше только авторизованного пользователя.
- *
- * Токен проверяется дважды: что он есть и что срок действия (exp)
- * ещё не истёк. Просроченный токен удаляется здесь же, чтобы
- * интерсептор и запросы к API не получали его снова.
- */
+// пускает дальше только при валидном токене
 function ProtectedRoute({ children }) {
   const token = getValidToken()
 
   if (!token) {
-    // replace: чтобы кнопка «назад» не возвращала на закрытую страницу.
     return <Navigate to="/login" replace />
   }
 
   return children
 }
 
+// роутер: логин, регистрация, дашборд, редактор
 export default function App() {
   return (
     <BrowserRouter>
@@ -48,7 +42,6 @@ export default function App() {
           }
         />
 
-        {/* Корень и любые неизвестные адреса ведут в личный кабинет. */}
         <Route path="/" element={<Navigate to="/dashboard" replace />} />
         <Route path="*" element={<Navigate to="/dashboard" replace />} />
       </Routes>

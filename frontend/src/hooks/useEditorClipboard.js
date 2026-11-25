@@ -2,16 +2,7 @@ import { useCallback, useRef } from 'react'
 
 import { nextNodeId } from '../lib/graph.js'
 
-/**
- * Буфер обмена редактора: копирование и вставка выделенного.
- *
- * Копируются только связи, оба конца которых тоже выделены, иначе
- * ребро повисло бы на несуществующем узле. Вставка сдвигает блоки,
- * чтобы они не наложились поверх исходных.
- *
- * Снимок подготовленных данных берётся через `snapshot` из истории:
- * он же убирает функции из data, поэтому в буфере лежат чистые данные.
- */
+// копирование и вставка выделенного
 export default function useEditorClipboard({
   nodes,
   edges,
@@ -23,17 +14,14 @@ export default function useEditorClipboard({
   handleLabelChangeRef,
   handleEdgeLabelChangeRef,
 }) {
-  // Буфер обмена для узлов и рёбер.
   const clipboardRef = useRef(null)
 
-  /** Копирует выделенные узлы и связи между ними. */
+  // кладёт выделенное в буфер
   const copySelection = useCallback(() => {
     const pickedNodes = nodes.filter((node) => node.selected)
     if (pickedNodes.length === 0) return
 
     const ids = new Set(pickedNodes.map((node) => node.id))
-    // Копируем только связи, оба конца которых тоже выделены:
-    // иначе ребро «повисло» бы на несуществующем узле.
     const pickedEdges = edges.filter(
       (edge) => ids.has(edge.source) && ids.has(edge.target),
     )
@@ -44,7 +32,7 @@ export default function useEditorClipboard({
     }
   }, [nodes, edges, snapshot])
 
-  /** Вставляет скопированное со сдвигом, чтобы не наложить поверх. */
+  // вставляет копию со сдвигом
   const pasteSelection = useCallback(() => {
     const clip = clipboardRef.current
     if (!clip || clip.nodes.length === 0) return

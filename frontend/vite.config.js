@@ -6,13 +6,11 @@ export default defineConfig({
   server: {
     port: 5173,
     proxy: {
-      // Все запросы с /api уходят на бэкенд, поэтому браузер считает их
-      // запросами к своему же origin и CORS не срабатывает.
+      // Прокси на бэкенд для обхода CORS
       '/api': {
         target: 'http://localhost:8001',
         changeOrigin: true,
-        // Бэкенд отвечает по путям без /api (/auth/login, /schemas),
-        // поэтому префикс /api при проксировании срезается.
+        // Обрезаем /api, так как бэкенд ждёт пути вида /auth/login
         rewrite: (path) => path.replace(/^\/api/, ''),
       },
     },

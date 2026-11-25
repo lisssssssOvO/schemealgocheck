@@ -1,16 +1,10 @@
-"""Проверки подпрограмм и предопределённых процессов.
-
-``predefined`` и его ссылка на подпрограмму, парность границ,
-дубликаты, пустое тело, изоляция и достижимость узлов
-подпрограммы.
-"""
+"""Проверки подпрограмм и предопределённых процессов."""
 
 from app.services.validator import validate_schema
 from .conftest import node, edge, terminator, codes
 
 
 def subprogram_nodes(body: bool = True) -> tuple[list, list]:
-    """Подпрограмма «sort»: две границы и (опционально) тело между ними."""
     nodes = [
         terminator("sub_in", "sort"),
     ]
@@ -27,7 +21,6 @@ def subprogram_nodes(body: bool = True) -> tuple[list, list]:
 
 
 def main_schema_with_predefined(ref: str = "sort") -> tuple[list, list]:
-    """Основная схема: начало -> predefined -> блок -> конец."""
     nodes = [
         node("start", "start"),
         node("call", "predefined", ref),
@@ -43,7 +36,6 @@ def main_schema_with_predefined(ref: str = "sort") -> tuple[list, list]:
 
 
 def test_predefined_with_existing_subprogram_is_valid() -> None:
-    """Предопределённый процесс со ссылкой на существующую подпрограмму."""
     nodes = [
         node("start", "start"),
         node("n1", "predefined", "sort"),
@@ -65,7 +57,6 @@ def test_predefined_with_existing_subprogram_is_valid() -> None:
 
 
 def test_predefined_unmatched_is_reported() -> None:
-    """predefined с именем, но без подпрограммы на холсте."""
     nodes, edges = main_schema_with_predefined("sort")
 
     errors = validate_schema(nodes, edges)
@@ -77,7 +68,6 @@ def test_predefined_unmatched_is_reported() -> None:
 
 
 def test_predefined_without_name_is_not_checked() -> None:
-    """Блок predefined без имени не ссылается ни на что — ошибки нет."""
     nodes, edges = main_schema_with_predefined("")
 
     errors = validate_schema(nodes, edges)
@@ -86,7 +76,6 @@ def test_predefined_without_name_is_not_checked() -> None:
 
 
 def test_predefined_unmatched_ignores_case_and_spaces() -> None:
-    """Регистр и лишние пробелы не мешают найти подпрограмму."""
     nodes, edges = main_schema_with_predefined("  SORT ")
     sub_nodes, sub_edges = subprogram_nodes()
 
@@ -96,7 +85,6 @@ def test_predefined_unmatched_ignores_case_and_spaces() -> None:
 
 
 def test_subprogram_unmatched_is_reported() -> None:
-    """Одна граница подпрограммы без парной — subprogram_unmatched."""
     nodes = [terminator("sub_in", "sort")]
 
     errors = validate_schema(nodes, [])
@@ -108,7 +96,6 @@ def test_subprogram_unmatched_is_reported() -> None:
 
 
 def test_subprogram_duplicate_is_reported() -> None:
-    """Три терминатора с одним именем — подпрограмма объявлена дважды."""
     nodes = [
         terminator("sub_a", "sort"),
         terminator("sub_b", "sort"),
@@ -128,7 +115,6 @@ def test_subprogram_duplicate_is_reported() -> None:
 
 
 def test_subprogram_body_empty_is_reported() -> None:
-    """Прямая связь между границами — пустое тело подпрограммы."""
     nodes, edges = subprogram_nodes(body=False)
 
     errors = validate_schema(nodes, edges)
@@ -141,7 +127,6 @@ def test_subprogram_body_empty_is_reported() -> None:
 
 
 def test_subprogram_with_body_is_valid() -> None:
-    """Корректная подпрограмма с телом не даёт ошибок."""
     main_nodes, main_edges = main_schema_with_predefined("sort")
     sub_nodes, sub_edges = subprogram_nodes()
 
@@ -151,10 +136,8 @@ def test_subprogram_with_body_is_valid() -> None:
 
 
 def test_subprogram_escape_is_reported() -> None:
-    """Блок из тела подпрограммы ведёт наружу — subprogram_escape."""
     main_nodes, main_edges = main_schema_with_predefined("sort")
     nodes, edges = subprogram_nodes()
-    # Побег: из тела подпрограммы в блок основной схемы.
     edges.append(edge("se3", "sub_body", "after"))
 
     errors = validate_schema(main_nodes + nodes, main_edges + edges)
@@ -167,7 +150,6 @@ def test_subprogram_escape_is_reported() -> None:
 
 
 def test_subprogram_escape_to_other_subprogram_is_reported() -> None:
-    """Переход из тела одной подпрограммы в тело другой — тоже побег."""
     nodes, edges = subprogram_nodes()
     nodes += [
         terminator("other_in", "other"),
@@ -189,9 +171,6 @@ def test_subprogram_escape_to_other_subprogram_is_reported() -> None:
 
 
 def test_subprogram_escape_message_has_no_node_ids() -> None:
-    """В тексте ошибки побега — имя подпрограммы, без технических id."""
-    # Блок-получатель побега носит техническое имя; в текст оно попасть
-    # не должно.
     main_nodes = [
         node("start", "start"),
         node("call", "predefined", "sort"),
@@ -216,11 +195,9 @@ def test_subprogram_escape_message_has_no_node_ids() -> None:
 
 
 def test_predefined_requires_single_output() -> None:
-    """У predefined выходов ровно один, как у линейного блока."""
     nodes, edges = main_schema_with_predefined("sort")
     sub_nodes, sub_edges = subprogram_nodes()
     nodes.append(node("extra", "process"))
-    # Второй выход из predefined.
     edges.append(edge("me3", "call", "extra"))
 
     errors = validate_schema(nodes + sub_nodes, edges + sub_edges)
@@ -230,10 +207,8 @@ def test_predefined_requires_single_output() -> None:
 
 
 def test_predefined_requires_incoming() -> None:
-    """У predefined должен быть хотя бы один вход."""
     nodes, edges = main_schema_with_predefined("sort")
     sub_nodes, sub_edges = subprogram_nodes()
-    # Разрываем вход: start -> end напрямую, predefined висит сбоку.
     edges = [edge("me1", "start", "end"), edge("me2", "call", "end")]
 
     errors = validate_schema(nodes + sub_nodes, edges + sub_edges)
@@ -243,7 +218,6 @@ def test_predefined_requires_incoming() -> None:
 
 
 def test_subprogram_nodes_are_not_unreachable() -> None:
-    """Узлы подпрограммы не обязаны быть достижимы из «Начала»."""
     nodes, edges = main_schema_with_predefined("sort")
     sub_nodes, sub_edges = subprogram_nodes()
 
@@ -254,7 +228,6 @@ def test_subprogram_nodes_are_not_unreachable() -> None:
 
 
 def test_declared_only_subprogram_is_not_unreachable() -> None:
-    """Подпрограмма без вызова: её блоки не считаются «островами»."""
     nodes = [
         node("start", "start"),
         node("p1", "process"),
@@ -279,7 +252,6 @@ def test_declared_only_subprogram_is_not_unreachable() -> None:
 
 
 def test_start_end_terminators_are_not_subprograms() -> None:
-    """«Начало» и «Конец» не считаются границами подпрограмм."""
     nodes = [
         terminator("t1", "Начало"),
         node("p1", "process"),

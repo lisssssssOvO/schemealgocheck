@@ -1,29 +1,25 @@
-"""Утилиты теории графов: смежность, достижимость, поиск циклов.
-
-Модуль не знает о типах блоков и не формирует ошибок: только чистые
-операции над графом. Проверки живут в соседних модулях пакета.
-"""
+"""Утилиты теории графов: смежность, достижимость, поиск циклов."""
 
 from collections.abc import Iterable
 
 from .common import BLACK, GRAY, WHITE
 
 
+# строит граф из рёбер
 def _build_adjacency(
     edges: Iterable[tuple[str, str]],
 ) -> dict[str, list[str]]:
-    """Строит списки смежности по направлениям source -> target."""
     adjacency: dict[str, list[str]] = {}
     for source, target in edges:
         adjacency.setdefault(source, []).append(target)
     return adjacency
 
 
+# собирает всё, до чего можно дойти
 def _reachable_set(
     roots: Iterable[str],
     adjacency: dict[str, list[str]],
 ) -> set[str]:
-    """Множество узлов, достижимых из ``roots`` (обход в глубину)."""
     visited: set[str] = set()
     stack = [root for root in roots if root]
 
@@ -37,11 +33,11 @@ def _reachable_set(
     return visited
 
 
+# то же самое, но для внешних вызовов
 def _reachable_from(
     roots: Iterable[str],
     adjacency: dict[str, list[str]],
 ) -> set[str]:
-    """Множество узлов, достижимых из указанных начальных узлов (DFS)."""
     visited: set[str] = set()
     stack = [root for root in roots if root]
 
@@ -55,8 +51,8 @@ def _reachable_from(
     return visited
 
 
+# переворачивает рёбра
 def _reverse_graph(adjacency: dict[str, list[str]]) -> dict[str, list[str]]:
-    """Обратный граф: узел -> узлы, из которых к нему ведут рёбра."""
     reverse: dict[str, list[str]] = {}
     for source, targets in adjacency.items():
         for target in targets:
@@ -64,24 +60,13 @@ def _reverse_graph(adjacency: dict[str, list[str]]) -> dict[str, list[str]]:
     return reverse
 
 
+# собирает все узлы цикла из обратной дуги
 def _natural_loop(
     source: str,
     target: str,
     reverse: dict[str, list[str]],
 ) -> frozenset[str]:
-    """Строит natural loop обратной дуги source -> target.
-
-    Natural loop — это сам target, источник обратной дуги и все узлы,
-    из которых target достижим, не проходя через него. Именно такое
-    множество соответствует циклу по смыслу: в него попадает и узел,
-    в который возвращается дуга, и всё тело цикла.
-
-    Простой путь из DFS-обхода для этого не годится: узлы, которые
-    уже были полностью обработаны раньше, в него не попадают, и
-    вложенный цикл перестаёт выглядеть вложенным во внешний.
-    """
     if source == target:
-        # Обратная дуга на себя: цикл из одного узла.
         return frozenset({target})
 
     loop = {target, source}
@@ -97,23 +82,11 @@ def _natural_loop(
     return frozenset(loop)
 
 
+# ищет циклы обходом в глубину
 def _find_cycles(
     node_ids: list[str],
     adjacency: dict[str, list[str]],
 ) -> tuple[list[tuple[str, ...]], set[tuple[str, str]]]:
-    """Находит циклы и обратные дуги в обходе в глубину.
-
-    Возвращает пару:
-    * список циклов; каждый цикл — кортеж узлов, отсортированный
-      по id. В множество цикла входит и узел, в который возвращается
-      обратная дуга, и всё тело цикла;
-    * множество обратных дуг в виде пар (source, target).
-
-    Обратная дуга — ребро, ведущее к узлу, который уже находится
-    на текущем пути обхода (серый). Именно такие рёбра замыкают цикл.
-    """
-    # Обратный граф нужен, чтобы от источника дуги подняться назад
-    # ко всем узлам цикла.
     reverse: dict[str, list[str]] = {node_id: [] for node_id in node_ids}
     for source, targets in adjacency.items():
         for target in targets:
@@ -141,12 +114,9 @@ def _find_cycles(
                 position[node] += 1
 
                 if next_node not in color:
-                    # Ребро ведёт в несуществующий узел — его уже
-                    # отловила проверка висящих рёбер.
                     continue
 
                 if color[next_node] == GRAY:
-                    # Обратная дуга: замыкает цикл на текущем пути.
                     back_edges.add((node, next_node))
                     loop = _natural_loop(node, next_node, reverse)
                     found.setdefault(loop, tuple(sorted(loop)))

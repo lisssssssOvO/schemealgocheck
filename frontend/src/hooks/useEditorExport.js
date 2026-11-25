@@ -10,14 +10,7 @@ import {
 } from '../lib/graph.js'
 import { downloadDataUrl, downloadText } from '../lib/download.js'
 
-/**
- * Экспорт схемы в SVG/PNG и обмен JSON-файлами.
- *
- * Хук владеет только состоянием `exporting` (какая кнопка показывает
- * «Скачивание…»). Сообщения о результате пишутся через `setMessage`
- * из useEditorSave, чтобы у всех операций был один канал обратной
- * связи для шапки редактора.
- */
+// экспорт в SVG/PNG и обмен JSON
 export default function useEditorExport({
   nodes,
   edges,
@@ -31,7 +24,7 @@ export default function useEditorExport({
 }) {
   const [exporting, setExporting] = useState(null)
 
-  // --- Экспорт в SVG и PNG ------------------------------------------
+  // снимает холст в картинку и скачивает
   const handleExport = useCallback(
     async (format) => {
       if (nodes.length === 0) {
@@ -54,7 +47,6 @@ export default function useEditorExport({
         const width = Math.max(Math.ceil(bounds.width + padding * 2), 240)
         const height = Math.max(Math.ceil(bounds.height + padding * 2), 240)
 
-        // Подбираем масштаб так, чтобы все блоки поместились в кадр.
         const viewportTransform = getViewportForBounds(
           bounds,
           width,
@@ -72,10 +64,7 @@ export default function useEditorExport({
             height: `${height}px`,
             transform: `translate(${viewportTransform.x}px, ${viewportTransform.y}px) scale(${viewportTransform.zoom})`,
           },
-          // Служебные элементы редактора не должны попадать в картинку.
-          // Класс на body здесь не работает: html-to-image клонирует
-          // поддерево холста, а не всю страницу, поэтому отбираем узлы
-          // явно через filter.
+          // Библиотека клонирует только холст, поэтому скрываем служебные элементы через filter.
           filter: (node) => {
             const cls = node?.classList
             if (!cls) return true
@@ -84,8 +73,6 @@ export default function useEditorExport({
               !cls.contains('react-flow__controls') &&
               !cls.contains('react-flow__panel') &&
               !cls.contains('react-flow__attribution') &&
-              // Служебные элементы редактора: полосы захвата сегментов,
-              // их подсветка и ручки. В картинке они не нужны.
               !cls.contains('edge-segment-hit') &&
               !cls.contains('edge-segment-highlight') &&
               !cls.contains('edge-segment-handle')
@@ -93,11 +80,7 @@ export default function useEditorExport({
           },
         }
 
-        // Служебные элементы перетаскивания скрываются на время снимка.
-        // html-to-image клонирует SVG целиком (cloneNode(true)) и не
-        // применяет к его детям CSS, поэтому фильтр и классы не
-        // работают. display: none на SVG-элементах в клоне не скрывает
-        // фигуру, поэтому дополнительно обнуляем видимость.
+        // Скрываем служебные элементы стрелок вручную, так как CSS в клоне не срабатывает.
         const serviceNodes = viewport.querySelectorAll(
           '.edge-segment-hit, .edge-segment-highlight, .edge-segment-handle',
         )
@@ -143,10 +126,12 @@ export default function useEditorExport({
     [nodes, setMessage],
   )
 
+  // скачивает схему в SVG
   const handleExportSvg = useCallback(() => handleExport('svg'), [handleExport])
+  // скачивает схему в PNG
   const handleExportPng = useCallback(() => handleExport('png'), [handleExport])
 
-  // --- Работа с JSON-файлами ----------------------------------------
+  // скачивает схему в JSON
   const handleDownloadJson = useCallback(() => {
     const clean = stripHandlers(nodes, edges)
     const json = JSON.stringify(clean, null, 2)
@@ -154,16 +139,12 @@ export default function useEditorExport({
     setMessage({ type: 'success', text: 'Файл schema.json скачан.' })
   }, [nodes, edges, setMessage])
 
-  /**
-   * Выбор файла открывает сам Toolbar: скрытый input живёт в шапке.
-   * Хук только сбрасывает прошлый результат, чтобы сообщение
-   * о предыдущей операции не путало пользователя.
-   */
+  // сбрасывает прошлое сообщение перед выбором файла
   const handleLoad = useCallback(() => {
     setMessage(null)
   }, [setMessage])
 
-  /** Разбирает выбранный JSON-файл и заменяет содержимое холста. */
+  // читает JSON и заменяет холст
   const handleUploadJson = useCallback(
     async (file) => {
       if (!file) return
@@ -186,7 +167,6 @@ export default function useEditorExport({
         return
       }
 
-      // Заменяем содержимое холста целиком.
       setNodes(
         normalizeNodes(parsed.nodes, handleLabelChange, interactionHandlers),
       )

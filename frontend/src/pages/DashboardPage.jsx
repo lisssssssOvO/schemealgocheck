@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 
 import api, { TOKEN_KEY } from '../api/client.js'
 
+// показывает дату
 function formatDate(value) {
   if (!value) return '—'
   const date = new Date(value)
@@ -16,6 +17,7 @@ function formatDate(value) {
   })
 }
 
+// список схем с удалением
 export default function DashboardPage() {
   const navigate = useNavigate()
 
@@ -24,6 +26,7 @@ export default function DashboardPage() {
   const [error, setError] = useState('')
   const [deletingId, setDeletingId] = useState(null)
 
+  // тянет список схем с сервера
   const loadSchemas = useCallback(async () => {
     setLoading(true)
     setError('')
@@ -44,13 +47,14 @@ export default function DashboardPage() {
     loadSchemas()
   }, [loadSchemas])
 
+  // чистит токен и уводит на логин
   function handleLogout() {
     localStorage.removeItem(TOKEN_KEY)
     navigate('/login', { replace: true })
   }
 
+  // удаляет схему после подтверждения
   async function handleDelete(schema) {
-    // Удаление необратимо, поэтому спрашиваем подтверждение.
     const confirmed = window.confirm(
       `Удалить схему «${schema.name}»? Это действие нельзя отменить.`,
     )
@@ -61,13 +65,11 @@ export default function DashboardPage() {
 
     try {
       await api.delete(`/schemas/${schema.id}`)
-      // Убираем схему из списка локально, не перезапрашивая весь список.
       setSchemas((current) => current.filter((item) => item.id !== schema.id))
     } catch (err) {
       if (err.response?.status !== 404) {
         setError(err.response?.data?.detail ?? 'Не удалось удалить схему.')
       }
-      // 404 означает, что схема уже удалена — обновляем список.
       setSchemas((current) => current.filter((item) => item.id !== schema.id))
     } finally {
       setDeletingId(null)

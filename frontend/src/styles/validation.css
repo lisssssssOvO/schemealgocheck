@@ -1,11 +1,4 @@
-/* === Validation: правая панель проверки === */
-
-/*
- * Правая колонка редактора: оформление текста выделенного блока,
- * результаты проверки по ГОСТ и адаптивность на узком экране.
- */
-
-/* --- Форматирование текста блока --- */
+/* Правая панель проверки */
 
 .text-tools {
   margin-top: 8px;
@@ -66,48 +59,6 @@
   border-bottom: 1px solid var(--color-border);
 }
 
-.segmented {
-  display: flex;
-  gap: 0;
-  margin-top: 6px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius);
-  overflow: hidden;
-}
-
-.segmented-button {
-  flex: 1;
-  padding: 6px 10px;
-  border: none;
-  background: var(--color-surface);
-  color: var(--color-text);
-  font: inherit;
-  font-size: 12px;
-  cursor: pointer;
-  transition: background-color 0.15s, color 0.15s;
-}
-
-.segmented-button + .segmented-button {
-  border-left: 1px solid var(--color-border);
-}
-
-.segmented-button:hover {
-  background: #f7f8fa;
-}
-
-.segmented-button.is-active {
-  background: var(--color-primary);
-  color: #ffffff;
-}
-
-.edge-kind-hint {
-  margin: 6px 0 0;
-  font-size: 11px;
-  line-height: 1.35;
-}
-
-/* --- Панель результатов проверки --- */
-
 .editor-results {
   width: 320px;
   flex-shrink: 0;
@@ -157,8 +108,7 @@
   line-height: 1.35;
 }
 
-/* Кнопка перехода к проблемному элементу.
-   Вторичная и ненавязчивая: не спорит с сообщением об ошибке. */
+/* Кнопка перехода к проблемному элементу. */
 .error-locate {
   padding: 3px 9px;
   border: 1px solid var(--color-border);

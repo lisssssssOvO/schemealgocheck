@@ -1,38 +1,15 @@
-/**
- * Геометрия рёбер схемы: разбор пути smoothstep, смещение отдельных
- * участков ломаной и построение итогового SVG-пути.
- *
- * Здесь нет React — только чистые функции. Модуль используется и
- * компонентом ребра (отрисовка), и расчётом маркеров-развилок,
- * чтобы маркер всегда стоял ровно на нарисованной линии.
- */
+const OFFSET_LIMIT = 400
 
-/** Предел смещения сегмента, чтобы линию не утащили далеко. */
-export const OFFSET_LIMIT = 400
+const CORNER_RADIUS = 5
 
-/** Радиус скругления углов — как у штатного smoothstep. */
-export const CORNER_RADIUS = 5
-
+// держит смещение в пределах
 export const clamp = (value) =>
   Math.max(-OFFSET_LIMIT, Math.min(OFFSET_LIMIT, value))
 
+// расстояние между точками
 export const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y)
 
-// --- Разбор пути ------------------------------------------------------
-
-/**
- * Достаёт опорные точки ломаной из строки пути smoothstep.
- *
- * getSmoothStepPath возвращает готовый SVG-путь, а не массив точек.
- * Формат предсказуем: M — начало, L — прямой участок или подход
- * к скруглению, Q — само скругление, где контрольная точка и есть
- * угол ломаной. Поэтому точки собираются так:
- *
- * - M — первая вершина;
- * - Q — контрольная точка (это угол);
- * - L — вершина, только если за ним не идёт Q: иначе это начало
- *   скругления, а не угол.
- */
+// вытаскивает вершины из пути smoothstep
 export function parsePathPoints(path) {
   const commands = [...path.matchAll(/([MLQ])([^MLQ]*)/g)]
   const points = []
@@ -45,7 +22,6 @@ export function parsePathPoints(path) {
     if (command === 'M') {
       points.push({ x: numbers[0], y: numbers[1] })
     } else if (command === 'Q') {
-      // Контрольная точка квадратичной кривой — это угол ломаной.
       points.push({ x: numbers[0], y: numbers[1] })
     } else if (command === 'L') {
       const next = commands[i + 1]
@@ -57,19 +33,15 @@ export function parsePathPoints(path) {
   return points
 }
 
-// --- Построение пути --------------------------------------------------
-
-/** Скругление в одной вершине. Повторяет логику getSmoothStepPath. */
+// скругляет один угол
 function bendSegment(a, b, c, size) {
   const bendSize = Math.min(distance(a, b) / 2, distance(b, c) / 2, size)
   const { x, y } = b
 
-  // Угол не нужен: вершины лежат на одной прямой.
   if ((a.x === x && x === c.x) || (a.y === y && y === c.y)) {
     return `L${x} ${y}`
   }
 
-  // Первый участок горизонтальный.
   if (a.y === y) {
     const xDir = a.x < c.x ? -1 : 1
     const yDir = a.y < c.y ? 1 : -1
@@ -81,7 +53,7 @@ function bendSegment(a, b, c, size) {
   return `L ${x},${y + bendSize * yDir}Q ${x},${y} ${x + bendSize * xDir},${y}`
 }
 
-/** Строит SVG-путь по точкам со скруглениями, как у smoothstep. */
+// собирает путь со скруглениями
 export function buildRoundedPath(points, radius = CORNER_RADIUS) {
   if (points.length < 2) return ''
 
@@ -93,31 +65,21 @@ export function buildRoundedPath(points, radius = CORNER_RADIUS) {
   return `${path}L${last.x} ${last.y}`
 }
 
-// --- Геометрия смещённых сегментов ------------------------------------
-
-/** Лежит ли точка на линии сегмента. */
+// лежит ли точка на линии
 function isOnLine(point, line) {
   return line.vertical
     ? Math.abs(point.x - line.x) < 0.01
     : Math.abs(point.y - line.y) < 0.01
 }
 
-/** Проекция точки на линию — кратчайший путь к смещённой линии. */
+// кидает точку на линию
 function projectOnLine(point, line) {
   return line.vertical
     ? { x: line.x, y: point.y }
     : { x: point.x, y: line.y }
 }
 
-/**
- * Углы между двумя соседними смещёнными прямыми.
- *
- * Обычно прямые перпендикулярны, и угол один — их пересечение.
- * Но у smoothstep встречаются и коллинеарные соседние участки
- * (например, когда соединение идёт снизу вверх и линия делает
- * петлю). Тогда пересечения нет, и чтобы линия не «сломалась»,
- * между прямыми вставляется короткая ступенька из двух углов.
- */
+// считает углы между смещёнными сегментами
 function cornerPoints(first, second, sharedBasePoint) {
   if (first.vertical && !second.vertical) {
     return [{ x: first.x, y: second.y }]
@@ -126,7 +88,6 @@ function cornerPoints(first, second, sharedBasePoint) {
     return [{ x: second.x, y: first.y }]
   }
 
-  // Параллельные прямые: ступенька на уровне исходного общего угла.
   const level = sharedBasePoint.x
   const height = sharedBasePoint.y
   return first.vertical
@@ -140,25 +101,11 @@ function cornerPoints(first, second, sharedBasePoint) {
       ]
 }
 
-/**
- * Строит отрисованную ломаную с учётом смещений.
- *
- * Каждый базовый сегмент после смещения лежит на прямой: вертикальный
- * на x = исходный x + offsetX, горизонтальный на y = исходный y +
- * offsetY. Углы — это пересечения соседних прямых, поэтому линия
- * остаётся ортогональной при любых смещениях. Если смещённая прямая
- * не проходит через точку соединения с блоком, добавляется короткий
- * перпендикулярный «отвод»: линия по-прежнему начинается на блоке.
- *
- * @returns {{ points: Array<{x:number,y:number}>, segments: Array }}
- *   segments — нарисованные участки; baseIndex указывает, какому
- *   базовому сегменту соответствует участок (-1 — служебный отвод).
- */
+// строит ломаную с учётом смещений
 export function buildLayout(basePoints, offsetFor) {
   const count = basePoints.length - 1
   if (count < 1) return { points: basePoints, segments: [] }
 
-  // Прямые, на которых лежат смещённые сегменты.
   const lines = []
   for (let i = 0; i < count; i++) {
     const a = basePoints[i]
@@ -174,7 +121,7 @@ export function buildLayout(basePoints, offsetFor) {
   const points = [basePoints[0]]
   const segments = []
 
-  /** Добавляет участок; совпавшие точки пропускает. */
+  // добавляет участок в ломаную
   const addSegment = (a, b, baseIndex) => {
     if (a.x === b.x && a.y === b.y) return
     segments.push({ a, b, baseIndex })
@@ -183,15 +130,12 @@ export function buildLayout(basePoints, offsetFor) {
 
   let cursor = basePoints[0]
 
-  // Начало закреплено на блоке: если прямая ушла в сторону,
-  // отводим короткий перпендикуляр от точки соединения.
   if (!isOnLine(cursor, lines[0])) {
     const next = projectOnLine(cursor, lines[0])
     addSegment(cursor, next, -1)
     cursor = next
   }
 
-  // Углы между соседними сегментами.
   for (let i = 0; i < count - 1; i++) {
     const corners = cornerPoints(lines[i], lines[i + 1], basePoints[i + 1])
     corners.forEach((corner) => {
@@ -200,7 +144,6 @@ export function buildLayout(basePoints, offsetFor) {
     })
   }
 
-  // Конец тоже закреплён на блоке — симметрично началу.
   const lastPoint = basePoints[count]
   const lastLine = lines[count - 1]
   if (isOnLine(lastPoint, lastLine)) {
@@ -214,9 +157,7 @@ export function buildLayout(basePoints, offsetFor) {
   return { points, segments }
 }
 
-// --- Данные ребра -----------------------------------------------------
-
-/** Читает смещения из data.segmentOffsets в карту по индексу сегмента. */
+// читает смещения сегментов из data
 export function readOffsets(raw) {
   const map = {}
   if (!Array.isArray(raw)) return map
@@ -232,7 +173,7 @@ export function readOffsets(raw) {
   return map
 }
 
-/** Превращает карту смещений в список для сохранения в data ребра. */
+// упаковывает смещения для сохранения
 export function offsetsToList(map) {
   return Object.entries(map)
     .map(([key, value]) => ({
@@ -249,12 +190,7 @@ export function offsetsToList(map) {
     .sort((a, b) => a.segmentIndex - b.segmentIndex)
 }
 
-/**
- * Точка на ломаной по доле её длины.
- *
- * Нужна маркеру-развилке: он должен стоять на нарисованной линии
- * даже после смещения участков.
- */
+// даёт точку на ломаной по доле длины
 export function pointAlongLayout(layout, fraction = 0.5) {
   const { segments } = layout
   if (!segments.length) return layout.points[0] ?? { x: 0, y: 0 }

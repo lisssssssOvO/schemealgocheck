@@ -3,36 +3,11 @@ import { Handle, NodeResizeControl, Position } from '@xyflow/react'
 
 import ShapeSvg from './NodeShape.jsx'
 
-/**
- * Базовый узел ГОСТ с общей механикой.
- *
- * Все конкретные узлы (ProcessNode, DecisionNode и т.д.) отличаются
- * только фигурой и CSS-модификатором, поэтому общее поведение
- * вынесено сюда:
- *
- * - двойной клик включает правку подписи (Enter — сохранить,
- *   Escape — отменить, клик мимо — сохранить);
- * - при выделении показывается рамка изменения размера;
- * - точки соединения: вход сверху, выход снизу. Блокам с ветвлением
- *   (решение) дополнительно доступны боковые выходы.
- *
- * Границы цикла (loop_start / loop_end) дополнительно принимают
- * два поля: имя цикла и условие. Они хранятся в data.loopName и
- * data.condition и проверяются валидатором.
- */
-
-/** Углы, за которые блок можно растянуть. */
 const RESIZE_CORNERS = ['top-left', 'top-right', 'bottom-left', 'bottom-right']
 
-/** Стороны: только визуальная рамка, без ручек по центру. */
 const RESIZE_SIDES = ['top', 'right', 'bottom', 'left']
 
-/**
- * Поля-реквизиты блока.
- *
- * Обычный блок правит только подпись (label). Граница цикла
- * дополнительно хранит имя и условие в собственных полях.
- */
+// общий узел ГОСТ: текст, ресайз, точки входа
 export default function BaseNode({
   id,
   data,
@@ -41,14 +16,12 @@ export default function BaseNode({
   modifier,
   sideOutputs = false,
   labelPlaceholder = '',
-  /** Показывать поля «Имя цикла» и «Условие» (границы цикла). */
   loopFields = false,
 }) {
   const [editing, setEditing] = useState(false)
   const [value, setValue] = useState(data.label ?? '')
   const inputRef = useRef(null)
 
-  // Когда текст меняется извне (загрузка схемы), подхватываем его.
   useEffect(() => {
     setValue(data.label ?? '')
   }, [data.label])
@@ -60,13 +33,10 @@ export default function BaseNode({
     }
   }, [editing])
 
+  // сохраняет отредактированную подпись
   function commit() {
     setEditing(false)
     const trimmed = value.trim()
-    // У терминатора текст задаёт роль, и пустая подпись допустима:
-    // валидатор сообщит invalid_terminator, пока пользователь не
-    // впишет «Начало» или «Конец». У остальных блоков пустой текст
-    // не сохраняем — блок без подписи непонятен.
     const allowsEmpty = Boolean(labelPlaceholder)
 
     if (!trimmed) {
@@ -83,6 +53,7 @@ export default function BaseNode({
     }
   }
 
+  // Enter сохраняет текст, Escape отменяет
   function handleKeyDown(event) {
     if (event.key === 'Enter') {
       event.preventDefault()
@@ -94,8 +65,6 @@ export default function BaseNode({
     }
   }
 
-  // Форматирование текста, выбранное в правой панели.
-  // Размер шрифта и выравнивание хранятся в data узла.
   const textStyle = {
     ...(data.fontSize ? { fontSize: `${data.fontSize}px` } : null),
     ...(data.textAlign ? { textAlign: data.textAlign, width: '100%' } : null),
@@ -108,17 +77,13 @@ export default function BaseNode({
     onResizeEnd: () => data.onInteractionEnd?.(),
   }
 
-  /** Сохраняет поле-реквизит (имя цикла или условие). */
+  // пишет поле узла в data
   function patchData(patch) {
     data.onDataChange?.(id, patch)
   }
 
   return (
     <>
-      {/* Изменение размера: только углы и тонкая рамка по сторонам.
-          Боковые ручки по центру не рисуем намеренно — там стоят
-          точки соединения, и две зоны захвата перекрывали бы друг
-          друга. Сами углы крупные (16x16), чтобы в них легко попасть. */}
       {selected && (
         <>
           {RESIZE_CORNERS.map((position) => (
@@ -151,11 +116,8 @@ export default function BaseNode({
       >
         <ShapeSvg nodeType={shapeType} />
 
-        {/* Вход всегда сверху: схема строится сверху вниз. */}
         <Handle type="target" position={Position.Top} id="in" />
 
-        {/* Боковые выходы нужны блокам с ветвлением: у ромба
-            «решение» две ветви расходятся влево и вправо. */}
         {sideOutputs && (
           <>
             <Handle
@@ -189,14 +151,11 @@ export default function BaseNode({
             {data.label}
           </span>
         ) : (
-          /* Пустой терминатор: подсказываем, что вписать, иначе блок
-             выглядит сломанным. */
           <span className="gost-node-text gost-node-text--placeholder" style={textStyle}>
             {labelPlaceholder}
           </span>
         )}
 
-        {/* Реквизиты границы цикла: имя и условие. */}
         {loopFields && (
           <div className="gost-node-fields nodrag" onDoubleClick={(e) => e.stopPropagation()}>
             <label className="gost-node-field">
@@ -223,7 +182,6 @@ export default function BaseNode({
           </div>
         )}
 
-        {/* Выход снизу — основной для всех блоков. */}
         <Handle
           type="source"
           position={Position.Bottom}

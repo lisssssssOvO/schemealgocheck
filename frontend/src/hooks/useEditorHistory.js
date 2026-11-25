@@ -2,22 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { normalizeEdges, normalizeNodes, stripHandlers } from '../lib/graph.js'
 
-/**
- * История изменений схемы: снимки состояния, отмена и повтор.
- *
- * Храним снимки { nodes, edges } без функций, поэтому сравнение строк
- * даёт точное «изменилось ли что-нибудь». Промежуточные состояния
- * (каждый пиксель перетаскивания) в историю не попадают: commitHistory
- * вызывается один раз в конце действия.
- *
- * `beginInteraction` и `endInteraction` живут здесь же: они относятся
- * к снимкам, а не к правке данных.
- *
- * Ссылки на обработчики приходят снаружи: восстановление истории
- * подключает колбэки заново, но объявлены они в useEditorActions —
- * этот хук вызывается раньше, поэтому получает ref-объекты, которые
- * заполняются эффектом в useEditorActions.
- */
+// снимки состояния, отмена и повтор
 export default function useEditorHistory({
   nodes,
   edges,
@@ -32,8 +17,6 @@ export default function useEditorHistory({
   const lastSnapshotRef = useRef('')
   const [historyVersion, setHistoryVersion] = useState(0)
 
-  // Актуальные узлы и связи для снимков: колбэки конца жеста
-  // срабатывают вне рендера и не видят свежее состояние из замыкания.
   const nodesRef = useRef(nodes)
   const edgesRef = useRef(edges)
 
@@ -42,6 +25,7 @@ export default function useEditorHistory({
     edgesRef.current = edges
   }, [nodes, edges])
 
+  // делает снимок холста без функций
   const snapshot = useCallback(
     (nodeList, edgeList) =>
       JSON.stringify({
@@ -67,15 +51,7 @@ export default function useEditorHistory({
     [],
   )
 
-  /**
-   * Записывает текущее состояние в историю как отдельный шаг.
-   *
-   * Вызывается ровно один раз в конце каждого действия: после
-   * перетаскивания, ресайза, правки текста, добавления, удаления,
-   * создания связи или вставки. Промежуточные состояния (каждый
-   * пиксель движения) в историю не попадают, поэтому Undo
-   * откатывает действие целиком, а не по частям.
-   */
+  // пишет шаг в историю
   const commitHistory = useCallback(() => {
     if (restoringRef.current) return
 
@@ -85,7 +61,6 @@ export default function useEditorHistory({
     const history = historyRef.current
     if (lastSnapshotRef.current) {
       history.past.push(lastSnapshotRef.current)
-      // Ограничиваем историю, чтобы не копить память бесконечно.
       if (history.past.length > 100) history.past.shift()
     }
     history.future = []
@@ -93,8 +68,6 @@ export default function useEditorHistory({
     setHistoryVersion((v) => v + 1)
   }, [snapshot])
 
-  // Первичный снимок: при открытии схемы история пуста, но точку
-  // отсчёта запомнить нужно, иначе первый Undo нечего восстанавливать.
   useEffect(() => {
     if (restoringRef.current) return
     if (lastSnapshotRef.current) return
@@ -103,21 +76,16 @@ export default function useEditorHistory({
     setHistoryVersion((v) => v + 1)
   }, [nodes, edges, snapshot])
 
-  /**
-   * Конец жеста (перетаскивание или ресайз).
-   *
-   * Снимок берётся здесь, когда состояние уже финальное.
-   * Небольшая задержка нужна, чтобы React успел применить
-   * последнее изменение позиции/размера перед снятием снимка.
-   */
+  // снимает снимок после жеста
   const endInteraction = useCallback(() => {
     setTimeout(() => commitHistory(), 0)
   }, [commitHistory])
 
+  // пусто: снимок пишется в конце жеста
   const beginInteraction = useCallback(() => {
-    // Ничего не делаем: снимок пишется только в конце действия.
   }, [])
 
+  // восстанавливает холст из снимка
   const restore = useCallback(
     (json) => {
       if (!json) return
@@ -134,7 +102,6 @@ export default function useEditorHistory({
       setEdges(normalizeEdges(parsed.edges, handleEdgeLabelChangeRef.current))
       lastSnapshotRef.current = json
 
-      // Снимаем флаг после того, как эффект отработает.
       setTimeout(() => {
         restoringRef.current = false
       }, 0)
@@ -142,6 +109,7 @@ export default function useEditorHistory({
     [setNodes, setEdges, handleLabelChangeRef, handleEdgeLabelChangeRef, interactionHandlersRef],
   )
 
+  // откатывает на шаг назад
   const undo = useCallback(() => {
     const history = historyRef.current
     if (history.past.length === 0) return
@@ -152,6 +120,7 @@ export default function useEditorHistory({
     setHistoryVersion((v) => v + 1)
   }, [restore])
 
+  // возвращает отменённый шаг
   const redo = useCallback(() => {
     const history = historyRef.current
     if (history.future.length === 0) return
@@ -162,8 +131,6 @@ export default function useEditorHistory({
     setHistoryVersion((v) => v + 1)
   }, [restore])
 
-  // historyVersion меняется при каждом шаге истории — от него
-  // зависят доступность кнопок отмены и повтора.
   const canUndo = useMemo(
     () => historyRef.current.past.length > 0,
     [historyVersion],

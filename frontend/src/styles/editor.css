@@ -1,11 +1,4 @@
-/* === Editor: страница и холст React Flow === */
-
-/*
- * Каркас редактора (шапка, тело) и сам холст: контейнер, слои
- * React Flow, сетка и кнопки масштабирования.
- */
-
-/* --- Редактор схем --- */
+/* Редактор схем */
 
 .editor-page {
   display: flex;
@@ -50,26 +43,17 @@
 .editor-canvas {
   flex: 1;
   min-width: 0;
-  /* Высота обязательна: без неё React Flow не может измерить контейнер
-     и не рисует холст (ошибка error#004). */
   height: 100%;
   min-height: 0;
-  /* Холст всегда светлый: тёмная тема браузера или ОС не должна
-     делать схему нечитаемой. */
   background: #ffffff;
   color-scheme: light;
 }
 
-/* React Flow размечает свой корневой контейнер как абсолютный;
-   ему нужна растяжка по родителю. */
 .editor-canvas .react-flow {
   width: 100%;
   height: 100%;
 }
 
-/* Белый фон задаётся только контейнеру холста. Слой сетки в React Flow
-   лежит с z-index: -1, поэтому белый фон на pane/renderer/viewport
-   перекрыл бы точки сетки. */
 .editor-canvas .react-flow,
 .editor-canvas .react-flow__pane,
 .editor-canvas .react-flow__renderer,
@@ -77,9 +61,7 @@
   background-color: transparent;
 }
 
-/* React Flow переключает тему по prefers-color-scheme системы.
-   Принудительно задаём светлую палитру: холст не должен темнеть,
-   даже если у пользователя тёмная тема ОС. */
+/* Принудительно задаём светлую палитру. */
 .editor-canvas {
   --xy-background-color-default: #ffffff;
   --xy-background-color: #ffffff;
@@ -96,14 +78,10 @@
   --xy-selection-border-default: 1px dashed #2563eb;
 }
 
-/* Слой сетки: только точки, никакого сплошного фона поверх них. */
+/* Слой сетки: точки. */
 .editor-canvas .react-flow__background {
   background-color: transparent !important;
 }
-
-/* ВАЖНО: у .react-flow__background нельзя задавать background-color —
-   этот слой содержит SVG-паттерн сетки, и сплошной фон его перекрывает.
-   Белый фон задаётся только на pane/renderer выше. */
 
 .editor-canvas .react-flow__edge-path {
   stroke: #64748b;
@@ -115,7 +93,7 @@
   fill: #334155;
 }
 
-/* Иконки кнопок Controls наследуют fill от кнопки. */
+/* Цвет иконок для кнопок зума */
 .editor-canvas .react-flow__controls-button svg {
   fill: #334155;
 }

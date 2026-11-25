@@ -14,13 +14,7 @@ import { edgeTypes } from '../components/Edges/index.js'
 import useEditor from '../hooks/useEditor.js'
 import { EDGE_OPTIONS } from '../lib/graph.js'
 
-/**
- * Страница редактора схем.
- *
- * Вся логика живёт в useEditor, разметка панелей — в Toolbar
- * и ValidationPanel. Здесь остаются только раскладка и настройки
- * холста React Flow.
- */
+// страница редактора: холст и панели
 export default function EditorPage() {
   const navigate = useNavigate()
   const editor = useEditor()
@@ -77,12 +71,10 @@ export default function EditorPage() {
             edges={editor.edges}
             onInit={editor.onInit}
             onNodesChange={editor.onNodesChange}
-            // Перетаскивание — один шаг истории, а не пиксель за пикселем.
             onNodeDragStart={editor.beginInteraction}
             onNodeDragStop={editor.endInteraction}
             onSelectionDragStart={editor.beginInteraction}
             onSelectionDragStop={editor.endInteraction}
-            // Удаление узлов и связей — отдельный шаг истории.
             onNodesDelete={() => setTimeout(() => editor.commitHistory(), 0)}
             onEdgesDelete={() => setTimeout(() => editor.commitHistory(), 0)}
             onEdgesChange={editor.onEdgesChange}
@@ -91,20 +83,14 @@ export default function EditorPage() {
             nodeTypes={nodeTypes}
             edgeTypes={edgeTypes}
             defaultEdgeOptions={EDGE_OPTIONS}
-            // Панорамирование — средней и правой кнопкой мыши,
-            // а левая отдана рамке выделения (иначе selectionOnDrag
-            // не работает: конфликтует с перетаскиванием холста).
             panOnDrag={[1, 2]}
             selectionOnDrag
-            // Shift/Ctrl добавляют элементы к уже выделенным.
             selectionKeyCode="Shift"
             multiSelectionKeyCode={['Shift', 'Control', 'Meta']}
             selectionMode="partial"
             zoomOnScroll
-            // Привязка к сетке: блоки «прилипают» к узлам с шагом 20 px.
             snapToGrid
             snapGrid={[20, 20]}
-            // Удаление выделенного по Delete или Backspace.
             deleteKeyCode={['Delete', 'Backspace']}
             proOptions={{ hideAttribution: true }}
           >
@@ -112,8 +98,6 @@ export default function EditorPage() {
               id="grid-dots"
               variant={BackgroundVariant.Dots}
               gap={20}
-              // React Flow берёт этот size как диаметр, а радиус
-              // получается вдвое меньше — отсюда мелкие точки.
               size={3}
               color="#94a3b8"
             />
