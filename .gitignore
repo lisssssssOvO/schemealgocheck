@@ -22,3 +22,8 @@ build/
 .vscode/
 .idea/
 .DS_Store
+
+# Логи
+*.log
+_srv.*
+_vite.log
