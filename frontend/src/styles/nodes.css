@@ -165,13 +165,33 @@
   font-size: 12px;
 }
 
-/* Точки соединения */
+/* Точки соединения.
 
+   React Flow вычисляет конец ребра как «левый верхний угол handle + его размер».
+   Поэтому handle должен иметь нулевой размер: тогда его край совпадает с краем
+   фигуры, и линия начинается ровно на границе блока. Видимый кружок рисуется
+   псевдоэлементом, чтобы не влиять на расчёт. */
 .gost-node .react-flow__handle {
+  width: 0;
+  height: 0;
+  min-width: 0;
+  min-height: 0;
+  border: none;
+  background: transparent;
+}
+
+/* Видимый кружок точки соединения. */
+.gost-node .react-flow__handle::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
   width: 11px;
   height: 11px;
   border: 1.5px solid #2563eb;
+  border-radius: 50%;
   background: #ffffff;
+  transform: translate(-50%, -50%);
   opacity: 0;
   transition: opacity 0.15s, transform 0.15s;
 }
@@ -180,43 +200,48 @@
 .gost-node .react-flow__handle::before {
   content: '';
   position: absolute;
-  inset: -7px;
+  top: 50%;
+  left: 50%;
+  width: 24px;
+  height: 24px;
   border-radius: 50%;
+  transform: translate(-50%, -50%);
 }
 
 /* Показываем точки при наведении на блок или при его выделении. */
-.gost-node:hover .react-flow__handle,
-.gost-node.is-selected .react-flow__handle {
+.gost-node:hover .react-flow__handle::after,
+.gost-node.is-selected .react-flow__handle::after {
   opacity: 1;
 }
 
-.gost-node .react-flow__handle:hover {
-  transform: scale(1.35);
+.gost-node .react-flow__handle:hover::after {
+  transform: translate(-50%, -50%) scale(1.35);
 }
 
+/* Позиции задаём по центру соответствующей стороны. */
 .gost-node .react-flow__handle-top {
-  top: -5px;
+  top: 0;
+  left: 50%;
 }
 
 .gost-node .react-flow__handle-bottom {
-  bottom: -5px;
+  bottom: 0;
+  left: 50%;
 }
 
 .gost-node .react-flow__handle-left {
-  left: -5px;
+  top: 50%;
+  left: 0;
 }
 
 .gost-node .react-flow__handle-right {
-  right: -5px;
+  top: 50%;
+  right: 0;
 }
 
+/* Боковые выходы ромба решения. */
 .gost-node--decision .gost-handle--side {
   top: 50%;
-  transform: translateY(-50%);
-}
-
-.gost-node--decision .gost-handle--side:hover {
-  transform: translateY(-50%) scale(1.35);
 }
 
 /* Изменение размера узла */
