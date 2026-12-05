@@ -102,7 +102,7 @@ export default function EditorPage() {
               variant={BackgroundVariant.Dots}
               gap={20}
               size={3}
-              color="#94a3b8"
+              color="#cbd5e1"
             />
             <Controls />
           </ReactFlow>

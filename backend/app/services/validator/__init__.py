@@ -17,6 +17,7 @@ from .structure import (
     _parse_edges,
     _parse_nodes,
     _validate_empty_program,
+    _validate_node_labels,
     _validate_structure,
 )
 from .subprograms import _validate_subprograms
@@ -127,6 +128,8 @@ def validate_schema(nodes: list, edges: list) -> list[dict]:
     )
 
     _validate_empty_program(errors, valid_edges, node_types)
+
+    _validate_node_labels(errors, nodes, node_types)
 
     _validate_cycles(errors, cycles, node_types)
 

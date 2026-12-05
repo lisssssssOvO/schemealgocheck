@@ -7,6 +7,7 @@ from .common import (
     END,
     INVALID_TERMINATOR,
     LOOP_TYPES,
+    PREDEFINED,
     SINGLE_IN_SINGLE_OUT_TYPES,
     START,
     SUBROUTINE,
@@ -20,6 +21,23 @@ from .common import (
     _node_type,
     _terminator_role,
 )
+
+# Типы блоков, у которых подпись обязательна.
+# Границы цикла сюда не входят: у них свои поля «Имя цикла» и «Условие».
+# predefined включён: отдельной проверки predefined_name_missing нет, поэтому
+# пустой predefined получает ровно одну ошибку empty_node_label.
+# Терминатора в наборе нет намеренно: у него node_types хранит роль
+# (start/end/subroutine), а пустой терминатор ловит invalid_terminator.
+LABELED_TYPES = frozenset({"process", "decision", "data", PREDEFINED})
+
+# Названия блоков для текста ошибки.
+_TYPE_DISPLAY = {
+    "process": "процесс",
+    "decision": "решение",
+    "data": "данные",
+    PREDEFINED: "предопределённый процесс",
+    TERMINATOR: "терминатор",
+}
 
 
 # разбирает узлы и сразу ловит дубли id
@@ -113,6 +131,36 @@ def _parse_edges(
         valid_edges.append((source, target, edge))
 
     return valid_edges
+
+
+# проверяет, что у блоков с обязательной подписью есть текст
+def _validate_node_labels(
+    errors: list[dict[str, Any]],
+    nodes: list,
+    node_types: dict[str, str | None],
+) -> None:
+    for node in nodes:
+        node_id = _node_id(node)
+        if node_id is None or node_id not in node_types:
+            continue
+
+        node_type = node_types[node_id]
+        if node_type not in LABELED_TYPES:
+            continue
+
+        # _node_text уже обрезает пробелы, поэтому «   » тоже пустая подпись.
+        if _node_text(node):
+            continue
+
+        display = _TYPE_DISPLAY.get(node_type, node_type)
+        errors.append(
+            _error(
+                "empty_node_label",
+                f"У блока «{display}» отсутствует текст. "
+                "Подпишите, что он делает.",
+                node_id,
+            )
+        )
 
 
 # проверки начала, конца, степеней и подписей
@@ -294,5 +342,6 @@ __all__ = [
     "_parse_edges",
     "_parse_nodes",
     "_validate_empty_program",
+    "_validate_node_labels",
     "_validate_structure",
 ]

@@ -1,12 +1,17 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 
 import api from '../api/client.js'
 import {
+  canvasSnapshot,
   normalizeEdges,
   normalizeNodes,
   stripHandlers,
 } from '../lib/graph.js'
+
+// текст предупреждения о несохранённых изменениях
+const UNSAVED_MESSAGE =
+  'У вас есть несохраненные изменения. Вы уверены, что хотите уйти?'
 
 // загрузка, сохранение и проверка схемы
 export default function useEditorSave({
@@ -32,6 +37,14 @@ export default function useEditorSave({
   const [checking, setChecking] = useState(false)
   const [checkResult, setCheckResult] = useState(null)
 
+  // Снимок холста на момент последнего сохранения (или загрузки).
+  const savedSnapshotRef = useRef('')
+  // Имя на момент последнего сохранения (или загрузки).
+  const savedNameRef = useRef('')
+  // Готов ли исходный снимок: до загрузки схемы сравнивать не с чем.
+  const readyRef = useRef(false)
+  const [isDirty, setIsDirty] = useState(false)
+
   // Сохраняем функции в statusRef, чтобы другие хуки могли их вызвать.
   useEffect(() => {
     statusRef.current.setMessage = setMessage
@@ -40,6 +53,11 @@ export default function useEditorSave({
 
   useEffect(() => {
     if (!id) {
+      // Новая схема: исходное состояние — пустой холст.
+      savedSnapshotRef.current = canvasSnapshot([], [])
+      savedNameRef.current = 'Новая схема'
+      readyRef.current = true
+      setIsDirty(false)
       setLoading(false)
       return
     }
@@ -47,6 +65,7 @@ export default function useEditorSave({
     let cancelled = false
     setLoading(true)
     setLoadError('')
+    readyRef.current = false
 
     api
       .get(`/schemas/${id}`)
@@ -58,16 +77,24 @@ export default function useEditorSave({
         setName(schema.name ?? 'Без названия')
 
         // Берем обработчики из ref, потому что они создаются позже в useEditorActions.
-        setNodes(
-          normalizeNodes(
-            data.nodes ?? [],
-            handleLabelChangeRef.current,
-            interactionHandlersRef.current,
-          ),
+        const loadedNodes = normalizeNodes(
+          data.nodes ?? [],
+          handleLabelChangeRef.current,
+          interactionHandlersRef.current,
         )
-        setEdges(
-          normalizeEdges(data.edges ?? [], handleEdgeLabelChangeRef.current),
+        const loadedEdges = normalizeEdges(
+          data.edges ?? [],
+          handleEdgeLabelChangeRef.current,
         )
+
+        setNodes(loadedNodes)
+        setEdges(loadedEdges)
+
+        // Загруженная схема — отправная точка, изменений ещё нет.
+        savedSnapshotRef.current = canvasSnapshot(loadedNodes, loadedEdges)
+        savedNameRef.current = (schema.name ?? 'Без названия').trim()
+        readyRef.current = true
+        setIsDirty(false)
       })
       .catch((err) => {
         if (cancelled) return
@@ -94,6 +121,30 @@ export default function useEditorSave({
     setEdges,
   ])
 
+  // Пересчитывает флаг изменений при каждом обновлении холста или имени.
+  useEffect(() => {
+    if (!readyRef.current) return
+    const current = canvasSnapshot(nodes, edges)
+    const nameChanged = name.trim() !== savedNameRef.current
+    setIsDirty(current !== savedSnapshotRef.current || nameChanged)
+  }, [nodes, edges, name])
+
+  // Предупреждает о несохранённых изменениях при закрытии вкладки.
+  useEffect(() => {
+    if (!isDirty) return undefined
+
+    function onBeforeUnload(event) {
+      // Современные браузеры показывают своё окно, текст не используется,
+      // но preventDefault и returnValue нужны, чтобы окно появилось.
+      event.preventDefault()
+      event.returnValue = UNSAVED_MESSAGE
+      return UNSAVED_MESSAGE
+    }
+
+    window.addEventListener('beforeunload', onBeforeUnload)
+    return () => window.removeEventListener('beforeunload', onBeforeUnload)
+  }, [isDirty])
+
   // сохраняет схему в БД
   const handleSave = useCallback(async () => {
     setSaving(true)
@@ -114,6 +165,10 @@ export default function useEditorSave({
         setMessage({ type: 'success', text: 'Схема создана.' })
         navigate(`/editor/${response.data.id}`, { replace: true })
       }
+      // Сохранено — холст больше не считается изменённым.
+      savedSnapshotRef.current = canvasSnapshot(nodes, edges)
+      savedNameRef.current = name.trim() || 'Без названия'
+      setIsDirty(false)
     } catch (err) {
       const detail = err.response?.data?.detail
       setMessage({
@@ -150,8 +205,11 @@ export default function useEditorSave({
     }
   }, [nodes, edges])
 
-  // возвращает к списку схем
-  const goBack = useCallback(() => navigate('/dashboard'), [navigate])
+  // возвращает к списку схем, спрашивая про несохранённые изменения
+  const goBack = useCallback(() => {
+    if (isDirty && !window.confirm(UNSAVED_MESSAGE)) return
+    navigate('/dashboard')
+  }, [navigate, isDirty])
 
   return {
     loading,
@@ -165,6 +223,7 @@ export default function useEditorSave({
     handleSave,
     handleValidate,
     goBack,
+    isDirty,
     valid: checkResult ? checkResult.valid : null,
     errors: checkResult?.errors ?? [],
   }

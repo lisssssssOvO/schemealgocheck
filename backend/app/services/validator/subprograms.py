@@ -163,4 +163,27 @@ def _validate_subprograms(
             )
         )
 
+    # Обратная проверка: объявленные подпрограммы должны кем-то вызываться.
+    # Считаем только полноценные пары границ: одиночные и дубли уже
+    # получили свои ошибки выше.
+    called = set(predefined_refs.values())
+    for name, (first, second) in pairs.items():
+        if name in called:
+            continue
+
+        anchor = first if first in checked_ids else second
+        if anchor not in checked_ids:
+            continue
+
+        errors.append(
+            _error(
+                "subprogram_unused",
+                "Подпрограмма «"
+                + subroutine_display.get(name, name)
+                + "» объявлена, но нигде не вызывается "
+                "(нет блока «Предопределённый процесс»).",
+                anchor,
+            )
+        )
+
     return owned

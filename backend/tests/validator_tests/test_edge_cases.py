@@ -11,7 +11,8 @@ def positioned(node_id: str, node_type: str, x: int, y: int) -> dict:
         "position": {"x": x, "y": y},
         "width": 150,
         "height": 60,
-        "data": {"nodeType": node_type},
+        # Подпись не относится к раскладке, но блоки должны быть подписаны.
+        "data": {"nodeType": node_type, "label": node_id},
     }
 
 

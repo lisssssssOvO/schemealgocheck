@@ -140,6 +140,30 @@ export function normalizeEdges(rawEdges, onLabelChange) {
   })
 }
 
+// снимок холста без функций: по нему видно, менялась ли схема
+export function canvasSnapshot(nodes, edges) {
+  return JSON.stringify({
+    nodes: nodes.map((node) => ({
+      id: node.id,
+      type: node.type,
+      position: node.position,
+      width: node.width,
+      height: node.height,
+      data: stripHandlers([node], []).nodes[0]?.data ?? {},
+    })),
+    edges: edges.map((edge) => ({
+      id: edge.id,
+      source: edge.source,
+      target: edge.target,
+      sourceHandle: edge.sourceHandle,
+      targetHandle: edge.targetHandle,
+      label: edge.label,
+      type: edge.type,
+      data: stripHandlers([], [edge]).edges[0]?.data ?? {},
+    })),
+  })
+}
+
 // проверяет, что JSON похож на схему
 export function validateImportedData(value) {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) {

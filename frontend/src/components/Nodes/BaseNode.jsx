@@ -37,18 +37,10 @@ export default function BaseNode({
   function commit() {
     setEditing(false)
     const trimmed = value.trim()
-    const allowsEmpty = Boolean(labelPlaceholder)
 
-    if (!trimmed) {
-      if (allowsEmpty) {
-        if (data.label) data.onLabelChange?.(id, '')
-        return
-      }
-      setValue(data.label ?? '')
-      return
-    }
-
-    if (trimmed !== data.label) {
+    // Пустой текст допустим у любого блока: подпись — необязательный реквизит.
+    // Валидатор сам сообщит, если блок без подписи непонятен.
+    if (trimmed !== (data.label ?? '')) {
       data.onLabelChange?.(id, trimmed)
     }
   }

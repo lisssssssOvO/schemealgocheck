@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
-import { normalizeEdges, normalizeNodes, stripHandlers } from '../lib/graph.js'
+import { canvasSnapshot, normalizeEdges, normalizeNodes } from '../lib/graph.js'
 
 // снимки состояния, отмена и повтор
 export default function useEditorHistory({
@@ -27,27 +27,7 @@ export default function useEditorHistory({
 
   // делает снимок холста без функций
   const snapshot = useCallback(
-    (nodeList, edgeList) =>
-      JSON.stringify({
-        nodes: nodeList.map((node) => ({
-          id: node.id,
-          type: node.type,
-          position: node.position,
-          width: node.width,
-          height: node.height,
-          data: stripHandlers([node], []).nodes[0]?.data ?? {},
-        })),
-        edges: edgeList.map((edge) => ({
-          id: edge.id,
-          source: edge.source,
-          target: edge.target,
-          sourceHandle: edge.sourceHandle,
-          targetHandle: edge.targetHandle,
-          label: edge.label,
-          type: edge.type,
-          data: stripHandlers([], [edge]).edges[0]?.data ?? {},
-        })),
-      }),
+    (nodeList, edgeList) => canvasSnapshot(nodeList, edgeList),
     [],
   )
 

@@ -156,6 +156,7 @@ export default function useEditor() {
     checking: save.checking,
     exporting: exporter.exporting,
     goBack: save.goBack,
+    isDirty: save.isDirty,
 
     loading: save.loading,
     loadError: save.loadError,

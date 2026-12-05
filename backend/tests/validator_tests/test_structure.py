@@ -311,3 +311,138 @@ def test_missing_input_reports_node_degree() -> None:
 
     degree = [e for e in errors if e["code"] == "node_degree"]
     assert any(e["element_id"] == "orphan" for e in degree), errors
+
+
+# --- Пустые подписи блоков -----------------------------------------
+
+
+def test_empty_process_label_is_reported() -> None:
+    """Пустой process — ошибка empty_node_label."""
+    nodes = [
+        node("start", "start"),
+        node("p1", "process", ""),
+        node("end1", "end"),
+    ]
+    edges = [
+        edge("e1", "start", "p1"),
+        edge("e2", "p1", "end1"),
+    ]
+
+    errors = validate_schema(nodes, edges)
+
+    assert "empty_node_label" in codes(errors), errors
+    empty = [e for e in errors if e["code"] == "empty_node_label"]
+    assert empty[0]["element_id"] == "p1", empty
+    assert "отсутствует текст" in empty[0]["message"], empty[0]
+
+
+def test_empty_decision_label_is_reported() -> None:
+    """Пустой decision — ошибка empty_node_label."""
+    nodes = [
+        node("start", "start"),
+        node("d1", "decision", "   "),
+        node("end1", "end"),
+    ]
+    edges = [
+        edge("e1", "start", "d1"),
+        edge("e2", "d1", "end1", "да"),
+    ]
+
+    errors = validate_schema(nodes, edges)
+
+    empty = [e for e in errors if e["code"] == "empty_node_label"]
+    assert empty, errors
+    assert empty[0]["element_id"] == "d1", empty
+
+
+def test_empty_data_and_predefined_labels_are_reported() -> None:
+    """Пустые data и predefined тоже без текста."""
+    nodes = [
+        node("start", "start"),
+        node("dat", "data", ""),
+        node("pr", "predefined", ""),
+        node("end1", "end"),
+    ]
+    edges = [
+        edge("e1", "start", "dat"),
+        edge("e2", "dat", "pr"),
+        edge("e3", "pr", "end1"),
+    ]
+
+    errors = validate_schema(nodes, edges)
+
+    ids = {e["element_id"] for e in errors if e["code"] == "empty_node_label"}
+    assert ids == {"dat", "pr"}, errors
+
+
+def test_empty_predefined_has_no_duplicate_error() -> None:
+    """У пустого predefined ровно одна ошибка — empty_node_label."""
+    nodes = [
+        node("start", "start"),
+        node("pr", "predefined", ""),
+        node("end1", "end"),
+    ]
+    edges = [
+        edge("e1", "start", "pr"),
+        edge("e2", "pr", "end1"),
+    ]
+
+    errors = validate_schema(nodes, edges)
+
+    for_pr = [e["code"] for e in errors if e["element_id"] == "pr"]
+    assert for_pr == ["empty_node_label"], errors
+
+
+def test_loop_bounds_are_not_checked_for_empty_label() -> None:
+    """У границ цикла пустая подпись допустима: есть свои поля."""
+    nodes = [
+        node("start", "start"),
+        node("init", "process", "i = 0"),
+        {
+            "id": "ls",
+            "type": "loop_start",
+            "data": {
+                "label": "",
+                "nodeType": "loop_start",
+                "loopName": "L",
+                "condition": "i < 10",
+            },
+        },
+        node("body", "process", "i = i + 1"),
+        {
+            "id": "le",
+            "type": "loop_end",
+            "data": {"label": "", "nodeType": "loop_end", "loopName": "L"},
+        },
+        node("end1", "end"),
+    ]
+    edges = [
+        edge("e0", "start", "init"),
+        edge("e1", "init", "ls"),
+        edge("e2", "ls", "body"),
+        edge("e3", "body", "le"),
+        edge("e4", "le", "end1"),
+    ]
+
+    errors = validate_schema(nodes, edges)
+
+    assert "empty_node_label" not in codes(errors), errors
+
+
+def test_signed_blocks_have_no_empty_label_errors() -> None:
+    """Подписанная схема не даёт empty_node_label."""
+    nodes = [
+        node("start", "start"),
+        node("p1", "process"),
+        node("d1", "decision"),
+        node("end1", "end"),
+    ]
+    edges = [
+        edge("e1", "start", "p1"),
+        edge("e2", "p1", "d1"),
+        edge("e3", "d1", "end1", "да"),
+    ]
+
+    errors = validate_schema(nodes, edges)
+
+    assert "empty_node_label" not in codes(errors), errors

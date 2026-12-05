@@ -267,3 +267,82 @@ def test_start_end_terminators_are_not_subprograms() -> None:
     assert errors == [], errors
     assert "subprogram_unmatched" not in codes(errors)
     assert "subprogram_duplicate" not in codes(errors)
+    assert "subprogram_unused" not in codes(errors)
+
+
+# --- Неиспользуемые подпрограммы ---------------------------------
+
+
+def test_subprogram_without_call_is_unused() -> None:
+    """Подпрограмма объявлена, но predefined её не вызывает."""
+    nodes, edges = subprogram_nodes()
+
+    errors = validate_schema(nodes, edges)
+
+    unused = [e for e in errors if e["code"] == "subprogram_unused"]
+    assert unused, errors
+    assert unused[0]["element_id"] == "sub_in", unused
+    assert "sort" in unused[0]["message"], unused
+    assert "не вызывается" in unused[0]["message"], unused
+
+
+def test_called_subprogram_is_not_unused() -> None:
+    """Подпрограмма с вызовом через predefined не считается лишней."""
+    main_nodes, main_edges = main_schema_with_predefined("sort")
+    sub_nodes, sub_edges = subprogram_nodes()
+
+    errors = validate_schema(main_nodes + sub_nodes, main_edges + sub_edges)
+
+    assert "subprogram_unused" not in codes(errors), errors
+
+
+def test_subprogram_unused_reports_first_boundary() -> None:
+    """Ошибка указывает на первую границу подпрограммы."""
+    nodes = [
+        terminator("foo_in", "foo"),
+        node("foo_body", "process"),
+        terminator("foo_out", "foo"),
+    ]
+    edges = [
+        edge("f1", "foo_in", "foo_body"),
+        edge("f2", "foo_body", "foo_out"),
+    ]
+
+    errors = validate_schema(nodes, edges)
+
+    unused = [e for e in errors if e["code"] == "subprogram_unused"]
+    assert unused, errors
+    assert unused[0]["element_id"] == "foo_in", unused
+
+
+def test_one_of_two_subprograms_can_be_unused() -> None:
+    """Каждая подпрограмма проверяется независимо."""
+    main_nodes, main_edges = main_schema_with_predefined("sort")
+    sub_nodes, sub_edges = subprogram_nodes()
+    sub_nodes += [
+        terminator("other_in", "other"),
+        node("other_body", "process"),
+        terminator("other_out", "other"),
+    ]
+    sub_edges += [
+        edge("oe1", "other_in", "other_body"),
+        edge("oe2", "other_body", "other_out"),
+    ]
+
+    errors = validate_schema(main_nodes + sub_nodes, main_edges + sub_edges)
+
+    unused = [e for e in errors if e["code"] == "subprogram_unused"]
+    assert len(unused) == 1, errors
+    assert "other" in unused[0]["message"], unused
+    assert "sort" not in unused[0]["message"], unused
+
+
+def test_subprogram_unused_ignores_case_and_spaces() -> None:
+    """Вызов «  SORT » считается вызовом подпрограммы «sort»."""
+    main_nodes, main_edges = main_schema_with_predefined("  SORT ")
+    sub_nodes, sub_edges = subprogram_nodes()
+
+    errors = validate_schema(main_nodes + sub_nodes, main_edges + sub_edges)
+
+    assert "subprogram_unused" not in codes(errors), errors
+    assert "predefined_unmatched" not in codes(errors), errors
