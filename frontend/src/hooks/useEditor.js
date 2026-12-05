@@ -136,6 +136,7 @@ export default function useEditor() {
     onNodesChange,
     onEdgesChange,
     onConnect: actions.onConnect,
+    onReconnect: actions.onReconnect,
     isValidConnection: actions.isValidConnection,
     onInit: actions.onInit,
 

@@ -19,16 +19,25 @@ def loop_schema(
     start_condition: str = "i < 10",
     end_condition: str = "",
     body_outside: str | None = None,
+    init_text: str | None = "i = 0",
+    body_text: str | None = "i = i + 1",
 ) -> tuple[list, list]:
+    """Схема с циклом: start -> init -> ls -> body -> le -> end.
+
+    ``init_text`` задаёт инициализацию переменной цикла до входа,
+    ``body_text`` — её изменение внутри тела. ``None`` оставляет блок пустым.
+    """
     nodes = [
         node("start", "start"),
+        node("init", "process", init_text or "init"),
         loop_node("ls", "loop_start", start_name, start_condition),
-        node("body", "process"),
+        node("body", "process", body_text or "body"),
         loop_node("le", "loop_end", end_name, end_condition),
         node("end", "end"),
     ]
     edges = [
-        edge("e1", "start", "ls"),
+        edge("e0", "start", "init"),
+        edge("e1", "init", "ls"),
         edge("e2", "ls", "body"),
         edge("e3", "body", "le"),
         edge("e4", "le", "end"),
@@ -44,18 +53,20 @@ def loop_schema(
 def nested_loops_schema(d_branch_to: str) -> tuple[list, list]:
     nodes = [
         node("start", "start"),
+        node("init", "process", "i = 0 j = 0"),
         loop_node("ls_a", "loop_start", "a", "i < 10"),
-        node("p1", "process"),
+        node("p1", "process", "i = i + 1"),
         loop_node("ls_b", "loop_start", "b", "j < 5"),
         node("d", "decision"),
-        node("body_b", "process"),
+        node("body_b", "process", "j = j + 1"),
         loop_node("le_b", "loop_end", "b"),
         node("p2", "process"),
         loop_node("le_a", "loop_end", "a"),
         node("end", "end"),
     ]
     edges = [
-        edge("e1", "start", "ls_a"),
+        edge("e0", "start", "init"),
+        edge("e1", "init", "ls_a"),
         edge("e2", "ls_a", "p1"),
         edge("e3", "p1", "ls_b"),
         edge("e4", "ls_b", "d"),
@@ -105,14 +116,15 @@ def test_loop_name_mismatch() -> None:
     assert "unmatched_loop_end" in codes(errors), errors
 
 
-def test_loop_condition_missing() -> None:
+def test_loop_condition_missing_is_invalid() -> None:
     nodes, edges = loop_schema(start_condition="", end_condition="")
 
     errors = validate_schema(nodes, edges)
 
-    assert "loop_condition_missing" in codes(errors), errors
-    condition = [e for e in errors if e["code"] == "loop_condition_missing"]
+    assert "loop_condition_invalid" in codes(errors), errors
+    condition = [e for e in errors if e["code"] == "loop_condition_invalid"]
     assert condition[0]["element_id"] == "ls", condition
+    assert "не задано" in condition[0]["message"], condition
 
 
 def test_unmatched_loop_start() -> None:
@@ -199,17 +211,19 @@ def test_loop_start_without_output_reports_degree() -> None:
 def test_nested_loops_are_valid() -> None:
     nodes = [
         node("start", "start"),
+        node("init", "process", "i = 0 j = 0"),
         loop_node("ls1", "loop_start", "outer", "i < 10"),
-        node("a", "process"),
+        node("a", "process", "i = i + 1"),
         loop_node("ls2", "loop_start", "inner", "j < 5"),
-        node("b", "process"),
+        node("b", "process", "j = j + 1"),
         loop_node("le2", "loop_end", "inner"),
         node("c", "process"),
         loop_node("le1", "loop_end", "outer"),
         node("end", "end"),
     ]
     edges = [
-        edge("e1", "start", "ls1"),
+        edge("e0", "start", "init"),
+        edge("e1", "init", "ls1"),
         edge("e2", "ls1", "a"),
         edge("e3", "a", "ls2"),
         edge("e4", "ls2", "b"),
@@ -228,22 +242,26 @@ def test_nested_loops_are_valid() -> None:
 def test_sequential_loops_are_valid() -> None:
     nodes = [
         node("start", "start"),
+        node("init1", "process", "i = 0"),
         loop_node("ls1", "loop_start", "first", "i < 10"),
-        node("a", "process"),
+        node("a", "process", "i = i + 1"),
         loop_node("le1", "loop_end", "first"),
+        node("init2", "process", "j = 0"),
         loop_node("ls2", "loop_start", "second", "j < 5"),
-        node("b", "process"),
+        node("b", "process", "j = j + 1"),
         loop_node("le2", "loop_end", "second"),
         node("end", "end"),
     ]
     edges = [
-        edge("e1", "start", "ls1"),
+        edge("e0", "start", "init1"),
+        edge("e1", "init1", "ls1"),
         edge("e2", "ls1", "a"),
         edge("e3", "a", "le1"),
-        edge("e4", "le1", "ls2"),
-        edge("e5", "ls2", "b"),
-        edge("e6", "b", "le2"),
-        edge("e7", "le2", "end"),
+        edge("e4", "le1", "init2"),
+        edge("e5", "init2", "ls2"),
+        edge("e6", "ls2", "b"),
+        edge("e7", "b", "le2"),
+        edge("e8", "le2", "end"),
     ]
 
     errors = validate_schema(nodes, edges)
@@ -309,13 +327,15 @@ def test_loop_escape_is_reported() -> None:
 def test_closed_loop_has_no_escape() -> None:
     nodes = [
         node("start", "start"),
+        node("init", "process", "i = 0"),
         loop_node("ls", "loop_start", "loop1", "i < 10"),
-        node("body", "process"),
+        node("body", "process", "i = i + 1"),
         loop_node("le", "loop_end", "loop1"),
         node("end", "end"),
     ]
     edges = [
-        edge("e1", "start", "ls"),
+        edge("e0", "start", "init"),
+        edge("e1", "init", "ls"),
         edge("e2", "ls", "body"),
         edge("e3", "body", "le"),
         edge("e4", "le", "end"),
@@ -330,16 +350,18 @@ def test_closed_loop_has_no_escape() -> None:
 def test_loop_boundary_accepts_multiple_inputs() -> None:
     nodes = [
         node("start", "start"),
+        node("init", "process", "i = 0"),
         node("d", "decision"),
         node("p", "process"),
         node("q", "process"),
         loop_node("ls", "loop_start", "loop1", "i < 10"),
-        node("body", "process"),
+        node("body", "process", "i = i + 1"),
         loop_node("le", "loop_end", "loop1"),
         node("end", "end"),
     ]
     edges = [
-        edge("e1", "start", "d"),
+        edge("e0", "start", "init"),
+        edge("e1", "init", "d"),
         edge("e2", "d", "p", "да"),
         edge("e3", "d", "q", "нет"),
         edge("e4", "p", "ls"),
@@ -422,7 +444,7 @@ def test_loop_condition_on_start_only_is_valid() -> None:
     errors = validate_schema(nodes, edges)
 
     assert "loop_condition_duplicate" not in codes(errors), errors
-    assert "loop_condition_missing" not in codes(errors), errors
+    assert "loop_condition_invalid" not in codes(errors), errors
 
 
 def test_loop_condition_on_end_only_is_valid() -> None:
@@ -431,7 +453,7 @@ def test_loop_condition_on_end_only_is_valid() -> None:
     errors = validate_schema(nodes, edges)
 
     assert "loop_condition_duplicate" not in codes(errors), errors
-    assert "loop_condition_missing" not in codes(errors), errors
+    assert "loop_condition_invalid" not in codes(errors), errors
 
 
 def test_loop_name_is_not_taken_from_label() -> None:
@@ -454,16 +476,23 @@ def test_loop_name_is_not_taken_from_label() -> None:
     assert "loop_name_mismatch" in codes(errors), errors
 
 
-def test_loop_condition_is_not_taken_from_label() -> None:
+def test_loop_condition_from_label_is_used_for_variables() -> None:
+    """Условие берётся из подписи, если поле condition пустое.
+
+    Раньше подпись игнорировалась, но семантическая проверка переменных
+    должна видеть выражение, даже если его вписали прямо в блок.
+    """
     nodes = [
         node("start", "start"),
+        node("init", "process", "i = 0"),
         {"id": "ls", "type": "loop_start", "data": {"label": "i < 10", "loopName": "loop1"}},
-        node("body", "process"),
+        node("body", "process", "i = i + 1"),
         loop_node("le", "loop_end", "loop1"),
         node("end", "end"),
     ]
     edges = [
-        edge("e1", "start", "ls"),
+        edge("e0", "start", "init"),
+        edge("e1", "init", "ls"),
         edge("e2", "ls", "body"),
         edge("e3", "body", "le"),
         edge("e4", "le", "end"),
@@ -471,7 +500,8 @@ def test_loop_condition_is_not_taken_from_label() -> None:
 
     errors = validate_schema(nodes, edges)
 
-    assert "loop_condition_missing" in codes(errors), errors
+    assert "loop_condition_invalid" not in codes(errors), errors
+    assert errors == [], f"условие из подписи должно работать: {errors}"
 
 
 def test_empty_loop_body_is_reported() -> None:
@@ -609,3 +639,352 @@ def test_loop_escape_to_neighbour_loop_end() -> None:
     assert escape, errors
     assert escape[0]["element_id"] == "d", escape
     assert "«a»" in escape[0]["message"], escape[0]["message"]
+
+
+# --- Переменные в условии цикла ------------------------------------
+
+
+def variable_loop_schema(
+    condition: str,
+    init_text: str,
+    body_text: str,
+    extra_nodes: list | None = None,
+    extra_edges: list | None = None,
+) -> tuple[list, list]:
+    """Цикл с заданной инициализацией и телом."""
+    nodes = [
+        node("start", "start"),
+        node("init", "process", init_text or "init"),
+        loop_node("ls", "loop_start", "loop1", condition),
+        node("body", "process", body_text or "body"),
+        loop_node("le", "loop_end", "loop1"),
+        node("end", "end"),
+    ]
+    edges = [
+        edge("e0", "start", "init"),
+        edge("e1", "init", "ls"),
+        edge("e2", "ls", "body"),
+        edge("e3", "body", "le"),
+        edge("e4", "le", "end"),
+    ]
+    if extra_nodes:
+        nodes.extend(extra_nodes)
+        edges.extend(extra_edges or [])
+    return nodes, edges
+
+
+def test_loop_variables_initialized_and_changed() -> None:
+    """count и max заданы до цикла, count меняется в теле — ошибок нет."""
+    nodes, edges = variable_loop_schema(
+        condition="count < max",
+        init_text="count = 0 max = 10",
+        body_text="count = count + 1",
+    )
+
+    errors = validate_schema(nodes, edges)
+
+    assert errors == [], f"переменные корректны: {errors}"
+
+
+def test_loop_variable_not_initialized() -> None:
+    """Переменная x есть в условии, но не задана до цикла."""
+    nodes, edges = variable_loop_schema(
+        condition="x > 0",
+        init_text="",
+        body_text="x = x - 1",
+    )
+
+    errors = validate_schema(nodes, edges)
+
+    assert "loop_var_not_initialized" in codes(errors), errors
+    target = [e for e in errors if e["code"] == "loop_var_not_initialized"]
+    assert target[0]["element_id"] == "ls", target
+    assert "«x»" in target[0]["message"], target[0]
+    assert "не задана до начала цикла" in target[0]["message"], target[0]
+    assert "loop_var_not_changed" not in codes(errors), errors
+
+
+def test_loop_variable_not_changed() -> None:
+    """Переменная y задана, но в теле цикла не меняется."""
+    nodes, edges = variable_loop_schema(
+        condition="y < 100",
+        init_text="y = 0",
+        body_text="печатать y",
+    )
+
+    errors = validate_schema(nodes, edges)
+
+    assert "loop_var_not_changed" in codes(errors), errors
+    target = [e for e in errors if e["code"] == "loop_var_not_changed"]
+    assert target[0]["element_id"] == "ls", target
+    assert "«y»" in target[0]["message"], target[0]
+    assert "не изменяется в теле цикла" in target[0]["message"], target[0]
+    assert "loop_var_not_initialized" not in codes(errors), errors
+
+
+def test_loop_variable_partially_changed() -> None:
+    """a и b меняются, c нет — ошибка только для c."""
+    nodes, edges = variable_loop_schema(
+        condition="a < b and c > 0",
+        init_text="a = 0 b = 10 c = 1",
+        body_text="a = a + 1 b = b - 1",
+    )
+
+    errors = validate_schema(nodes, edges)
+
+    changed = [e for e in errors if e["code"] == "loop_var_not_changed"]
+    assert len(changed) == 1, errors
+    assert "«c»" in changed[0]["message"], changed[0]
+    assert "loop_var_not_initialized" not in codes(errors), errors
+
+
+def test_loop_variables_ignore_service_words_and_numbers() -> None:
+    """and/or/not/true/false и числа не считаются переменными."""
+    nodes, edges = variable_loop_schema(
+        condition="step < 10 and not true",
+        init_text="step = 0",
+        body_text="step = step + 1",
+    )
+
+    errors = validate_schema(nodes, edges)
+
+    assert errors == [], f"служебные слова не должны давать ошибок: {errors}"
+
+
+def test_loop_variables_multiple_counters() -> None:
+    """Два счётчика в условии: оба обязаны меняться."""
+    nodes, edges = variable_loop_schema(
+        condition="i < 10 and j < 5",
+        init_text="i = 0 j = 0",
+        body_text="i = i + 1",
+    )
+
+    errors = validate_schema(nodes, edges)
+
+    changed = [e for e in errors if e["code"] == "loop_var_not_changed"]
+    assert len(changed) == 1, errors
+    assert "«j»" in changed[0]["message"], changed[0]
+
+
+def test_loop_variable_initialized_from_io_block() -> None:
+    """Блок ввода данных с именем переменной считается её инициализацией."""
+    nodes, edges = variable_loop_schema(
+        condition="n > 0",
+        init_text="",
+        body_text="n = n - 1",
+    )
+    # Заменяем пустой init на блок ввода-вывода.
+    for item in nodes:
+        if item["id"] == "init":
+            item["type"] = "data"
+            item["data"] = {"label": "ввод n", "nodeType": "data"}
+
+    errors = validate_schema(nodes, edges)
+
+    assert "loop_var_not_initialized" not in codes(errors), errors
+    assert errors == [], f"ввод переменной считается инициализацией: {errors}"
+
+
+def test_loop_variable_increment_forms() -> None:
+    """Инкремент и составное присвоение считаются изменением."""
+    nodes, edges = variable_loop_schema(
+        condition="k < 5",
+        init_text="k = 0",
+        body_text="k++",
+    )
+
+    errors = validate_schema(nodes, edges)
+
+    assert "loop_var_not_changed" not in codes(errors), errors
+
+    nodes, edges = variable_loop_schema(
+        condition="m < 5",
+        init_text="m = 0",
+        body_text="m += 2",
+    )
+
+    errors = validate_schema(nodes, edges)
+
+    assert "loop_var_not_changed" not in codes(errors), errors
+
+
+# --- Условие без оператора сравнения --------------------------------
+
+
+def test_loop_condition_without_operator_is_invalid() -> None:
+    """«i b» — не условие: нет ни одного оператора сравнения."""
+    nodes, edges = variable_loop_schema(
+        condition="i b",
+        init_text="i = 0",
+        body_text="i = i + 1",
+    )
+
+    errors = validate_schema(nodes, edges)
+
+    assert "loop_condition_invalid" in codes(errors), errors
+    target = [e for e in errors if e["code"] == "loop_condition_invalid"]
+    assert target[0]["element_id"] == "ls", target
+    assert "«i b»" in target[0]["message"], target[0]
+    assert "не содержит оператора сравнения" in target[0]["message"], target[0]
+    assert "i < 10" in target[0]["message"], target[0]
+
+
+def test_loop_condition_without_operator_reports_only_invalid() -> None:
+    """Без оператора не проверяем переменные: условия как такового нет."""
+    nodes, edges = variable_loop_schema(
+        condition="i b",
+        init_text="i = 0",
+        body_text="i = i + 1",
+    )
+
+    errors = validate_schema(nodes, edges)
+
+    assert "loop_var_not_initialized" not in codes(errors), errors
+    assert "loop_var_not_changed" not in codes(errors), errors
+
+
+def test_loop_condition_invalid_on_end_boundary() -> None:
+    """Оператор отсутствует у условия на loop_end — тоже ошибка."""
+    nodes = [
+        node("start", "start"),
+        node("init", "process", "i = 0"),
+        loop_node("ls", "loop_start", "loop1"),
+        node("body", "process", "i = i + 1"),
+        loop_node("le", "loop_end", "loop1", "i b"),
+        node("end", "end"),
+    ]
+    edges = [
+        edge("e0", "start", "init"),
+        edge("e1", "init", "ls"),
+        edge("e2", "ls", "body"),
+        edge("e3", "body", "le"),
+        edge("e4", "le", "end"),
+    ]
+
+    errors = validate_schema(nodes, edges)
+
+    assert "loop_condition_invalid" in codes(errors), errors
+    target = [e for e in errors if e["code"] == "loop_condition_invalid"]
+    assert target[0]["element_id"] == "le", target
+
+
+def test_loop_condition_valid_operators_pass() -> None:
+    """Все допустимые операторы сравнения принимаются."""
+    for operator in ("<", ">", "<=", ">=", "!=", "==", "="):
+        nodes, edges = variable_loop_schema(
+            condition=f"i {operator} 10",
+            init_text="i = 0",
+            body_text="i = i + 1",
+        )
+
+        errors = validate_schema(nodes, edges)
+
+        assert "loop_condition_invalid" not in codes(errors), (
+            f"оператор «{operator}» должен считаться допустимым: {errors}"
+        )
+
+
+# --- Незавершённые выражения ----------------------------------------
+
+
+def test_unclosed_assignment_in_body() -> None:
+    """«i =» в теле цикла — присваивание без правой части."""
+    nodes, edges = variable_loop_schema(
+        condition="i < 10",
+        init_text="i = 0",
+        body_text="i =",
+    )
+
+    errors = validate_schema(nodes, edges)
+
+    assert "invalid_assignment" in codes(errors), errors
+    target = [e for e in errors if e["code"] == "invalid_assignment"]
+    assert target[0]["element_id"] == "body", target
+    assert "Незавершенное присваивание" in target[0]["message"], target[0]
+
+
+def test_unclosed_assignment_before_loop() -> None:
+    """«i =» в блоке инициализации тоже ошибка."""
+    nodes, edges = variable_loop_schema(
+        condition="i < 10",
+        init_text="i =",
+        body_text="i = i + 1",
+    )
+
+    errors = validate_schema(nodes, edges)
+
+    assert "invalid_assignment" in codes(errors), errors
+    target = [e for e in errors if e["code"] == "invalid_assignment"]
+    assert target[0]["element_id"] == "init", target
+
+
+def test_unclosed_condition_without_right_operand() -> None:
+    """«i <» — оператор сравнения без правого операнда."""
+    nodes, edges = variable_loop_schema(
+        condition="i <",
+        init_text="i = 0",
+        body_text="i = i + 1",
+    )
+
+    errors = validate_schema(nodes, edges)
+
+    assert "invalid_condition" in codes(errors), errors
+    target = [e for e in errors if e["code"] == "invalid_condition"]
+    assert target[0]["element_id"] == "ls", target
+    assert "Незавершенное условие" in target[0]["message"], target[0]
+
+
+def test_unclosed_condition_without_left_operand() -> None:
+    """«< 10» — оператор сравнения без левого операнда."""
+    nodes, edges = variable_loop_schema(
+        condition="< 10",
+        init_text="i = 0",
+        body_text="i = i + 1",
+    )
+
+    errors = validate_schema(nodes, edges)
+
+    assert "invalid_condition" in codes(errors), errors
+    target = [e for e in errors if e["code"] == "invalid_condition"]
+    assert target[0]["element_id"] == "ls", target
+
+
+def test_complete_expressions_are_valid() -> None:
+    """«i = i + 1» и «i < 10» ошибок не дают."""
+    nodes, edges = variable_loop_schema(
+        condition="i < 10",
+        init_text="i = 0",
+        body_text="i = i + 1",
+    )
+
+    errors = validate_schema(nodes, edges)
+
+    assert errors == [], f"корректные выражения: {errors}"
+
+
+def test_compound_assignment_is_not_unclosed() -> None:
+    """«i += 1» и «i++» — завершённые формы, ошибок нет."""
+    nodes, edges = variable_loop_schema(
+        condition="i < 10",
+        init_text="i = 0",
+        body_text="i += 1",
+    )
+
+    errors = validate_schema(nodes, edges)
+
+    assert "invalid_assignment" not in codes(errors), errors
+    assert errors == [], f"«i += 1» корректен: {errors}"
+
+
+def test_equality_is_not_unclosed_assignment() -> None:
+    """Двойное равно в условии не считается оборванным присваиванием."""
+    nodes, edges = variable_loop_schema(
+        condition="i == 0",
+        init_text="i = 0",
+        body_text="i = i + 1",
+    )
+
+    errors = validate_schema(nodes, edges)
+
+    assert "invalid_assignment" not in codes(errors), errors
+    assert "invalid_condition" not in codes(errors), errors

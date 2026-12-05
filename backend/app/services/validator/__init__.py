@@ -35,14 +35,16 @@ def validate_schema(nodes: list, edges: list) -> list[dict]:
 
     loop_names: dict[str, str] = {}
     loop_conditions: dict[str, str] = {}
+    node_texts: dict[str, str] = {}
     for node in nodes:
         node_id = _node_id(node)
         if node_id is None or node_id not in node_types:
             continue
+        node_texts[node_id] = _node_text(node)
         if node_types[node_id] not in LOOP_TYPES:
             continue
         loop_names[node_id] = _loop_name(node)
-        loop_conditions[node_id] = _loop_condition(node)
+        loop_conditions[node_id] = _loop_condition(node, fallback_to_label=True)
 
     subroutine_names: dict[str, list[str]] = {}
     subroutine_display: dict[str, str] = {}
@@ -137,6 +139,7 @@ def validate_schema(nodes: list, edges: list) -> list[dict]:
         adjacency,
         outgoing,
         raw_edges,
+        node_texts,
     )
 
     return errors

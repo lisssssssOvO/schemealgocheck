@@ -111,8 +111,8 @@ export default function BaseNode({
 
       <div
         className={`gost-node gost-node--${modifier}${selected ? ' is-selected' : ''}${loopFields ? ' gost-node--with-fields' : ''}`}
-        onDoubleClick={() => setEditing(true)}
-        title="Двойной клик — изменить текст"
+        onDoubleClick={loopFields ? undefined : () => setEditing(true)}
+        title={loopFields ? undefined : 'Двойной клик — изменить текст'}
       >
         <ShapeSvg nodeType={shapeType} />
 

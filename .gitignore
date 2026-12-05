@@ -24,3 +24,7 @@ build/
 *.log
 _srv.*
 _vite.log
+
+# Документация
+docs/
+AGENTS.md

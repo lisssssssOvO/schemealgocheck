@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react'
-import { addEdge } from '@xyflow/react'
+import { addEdge, reconnectEdge } from '@xyflow/react'
 
 import {
   DEFAULT_NODE_HEIGHT,
@@ -137,6 +137,20 @@ export default function useEditorActions({
     [setEdges, handleEdgeLabelChange, commitHistory, clearCheckResult],
   )
 
+  // переподключает конец готового ребра к другому блоку
+  const onReconnect = useCallback(
+    (oldEdge, connection) => {
+      setEdges((current) =>
+        reconnectEdge(oldEdge, connection, current, {
+          shouldReplaceId: false,
+        }),
+      )
+      clearCheckResult()
+      setTimeout(() => commitHistory(), 0)
+    },
+    [setEdges, commitHistory, clearCheckResult],
+  )
+
   // не даёт соединить узел с собой и дубли
   const isValidConnection = useCallback(
     (connection) => {
@@ -267,6 +281,7 @@ export default function useEditorActions({
     handleEdgeLabelChange,
     interactionHandlers,
     onConnect,
+    onReconnect,
     isValidConnection,
     addNode,
     onInit,

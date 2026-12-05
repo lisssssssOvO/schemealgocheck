@@ -79,6 +79,9 @@ export default function EditorPage() {
             onEdgesDelete={() => setTimeout(() => editor.commitHistory(), 0)}
             onEdgesChange={editor.onEdgesChange}
             onConnect={editor.onConnect}
+            onReconnect={editor.onReconnect}
+            edgesReconnectable
+            reconnectRadius={14}
             isValidConnection={editor.isValidConnection}
             nodeTypes={nodeTypes}
             edgeTypes={edgeTypes}
