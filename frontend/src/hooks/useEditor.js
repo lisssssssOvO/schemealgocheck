@@ -79,7 +79,6 @@ export default function useEditor() {
     setEdges,
     selectedNode,
     commitHistory: history.commitHistory,
-    beginInteraction: history.beginInteraction,
     endInteraction: history.endInteraction,
     handleLabelChangeRef,
     handleEdgeLabelChangeRef,
@@ -185,7 +184,6 @@ export default function useEditor() {
     canUndo: history.canUndo,
     canRedo: history.canRedo,
     commitHistory: history.commitHistory,
-    beginInteraction: history.beginInteraction,
     endInteraction: history.endInteraction,
 
     name,

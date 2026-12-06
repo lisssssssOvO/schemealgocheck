@@ -14,17 +14,3 @@ export function isValidEmail(value) {
 export function normalizeEmail(value) {
   return String(value ?? '').trim().toLowerCase()
 }
-
-// Проверяет поля формы регистрации; возвращает текст ошибки или пустую строку.
-export function validateRegistration({ email, password, passwordConfirm }) {
-  if (!isValidEmail(email)) {
-    return EMAIL_ERROR
-  }
-  if (String(password ?? '').length < 6) {
-    return 'Пароль должен содержать не меньше 6 символов'
-  }
-  if (password !== passwordConfirm) {
-    return 'Пароли не совпадают'
-  }
-  return ''
-}

@@ -71,8 +71,6 @@ def validate_schema(nodes: list, edges: list) -> list[dict]:
 
     valid_edges = _parse_edges(edges, node_types, errors)
 
-    raw_edges = list(valid_edges)
-
     checked_ids = list(node_ids)
 
     incoming: dict[str, list[str]] = {node_id: [] for node_id in checked_ids}
@@ -80,7 +78,7 @@ def validate_schema(nodes: list, edges: list) -> list[dict]:
         incoming[target].append(source)
 
     outgoing: dict[str, list[str]] = {node_id: [] for node_id in checked_ids}
-    for source, target, _ in raw_edges:
+    for source, target, _ in valid_edges:
         if source in outgoing:
             outgoing[source].append(target)
 
@@ -113,7 +111,6 @@ def validate_schema(nodes: list, edges: list) -> list[dict]:
     subprogram_nodes = _validate_subprograms(
         errors,
         checked_ids,
-        node_types,
         subroutine_names,
         subroutine_display,
         predefined_refs,
@@ -164,7 +161,6 @@ def validate_schema(nodes: list, edges: list) -> list[dict]:
         loop_conditions,
         adjacency,
         outgoing,
-        raw_edges,
         node_texts,
     )
 

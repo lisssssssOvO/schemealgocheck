@@ -59,7 +59,6 @@ def _subroutine_bodies(
 def _validate_subprograms(
     errors: list[dict[str, Any]],
     checked_ids: list[str],
-    node_types: dict[str, str | None],
     subroutine_names: dict[str, list[str]],
     subroutine_display: dict[str, str],
     predefined_refs: dict[str, str],

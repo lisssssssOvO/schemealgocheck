@@ -28,15 +28,12 @@
   pointer-events: none;
 }
 
-.gost-node--decision,
-.gost-node--decision_multi {
+.gost-node--decision {
   padding: 12px 30px;
 }
 
 .gost-node--decision .gost-node-text,
-.gost-node--decision .gost-node-input,
-.gost-node--decision_multi .gost-node-text,
-.gost-node--decision_multi .gost-node-input {
+.gost-node--decision .gost-node-input {
   max-width: 110px;
 }
 
@@ -49,13 +46,11 @@
   background: #ffffff;
 }
 
-.gost-node--data,
-.gost-node--io {
+.gost-node--data {
   padding: 12px 32px;
 }
 
-.gost-node--data .gost-node-text,
-.gost-node--io .gost-node-text {
+.gost-node--data .gost-node-text {
   max-width: 130px;
 }
 

@@ -35,7 +35,6 @@ def _loop_name(node: Any) -> str:
 # узлы между началом и концом цикла
 def _loop_bodies(
     loop_starts: list[str],
-    loop_ends: list[str],
     adjacency: dict[str, list[str]],
     start_to_end: dict[str, str],
 ) -> dict[str, set[str]]:
@@ -64,7 +63,6 @@ def _loop_pairs(
     loop_starts: list[str],
     loop_ends: list[str],
     loop_names: dict[str, str],
-    adjacency: dict[str, list[str]],
 ) -> tuple[dict[str, str], dict[str, str]]:
     start_to_end: dict[str, str] = {}
     end_to_start: dict[str, str] = {}
@@ -274,7 +272,6 @@ def _validate_loops(
     loop_conditions: dict[str, str],
     adjacency: dict[str, list[str]],
     outgoing: dict[str, list[str]],
-    raw_edges: list[tuple[str, str, dict[str, Any]]],
     node_texts: dict[str, str] | None = None,
 ) -> None:
     loop_starts = [
@@ -297,7 +294,7 @@ def _validate_loops(
             )
 
     start_to_end, end_to_start = _loop_pairs(
-        loop_starts, loop_ends, loop_names, adjacency
+        loop_starts, loop_ends, loop_names
     )
 
     for start, end in start_to_end.items():
@@ -401,7 +398,7 @@ def _validate_loops(
                 )
             )
 
-    bodies = _loop_bodies(loop_starts, loop_ends, adjacency, start_to_end)
+    bodies = _loop_bodies(loop_starts, adjacency, start_to_end)
     ordered = [s for s in loop_starts if bodies.get(s)]
 
     for index, first in enumerate(ordered):

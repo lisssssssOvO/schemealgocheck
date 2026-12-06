@@ -9,9 +9,6 @@ _ASSIGNMENT_RE = re.compile(r"(?<![=!<>])(?::?=|[+\-*/]=)(?!=)")
 
 _COMPARISON_RE = re.compile(r"<=|>=|==|!=|<|>")
 
-# Буква или цифра — признак того, что операнд на месте.
-_OPERAND_CHAR_RE = re.compile(r"[^\W_]", re.UNICODE)
-
 
 def _has_operand(text: str) -> bool:
     cleaned = text.strip().strip("()").strip()

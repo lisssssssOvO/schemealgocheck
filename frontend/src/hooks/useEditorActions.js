@@ -20,7 +20,6 @@ export default function useEditorActions({
   setEdges,
   selectedNode,
   commitHistory,
-  beginInteraction,
   endInteraction,
   handleLabelChangeRef,
   handleEdgeLabelChangeRef,
@@ -155,11 +154,10 @@ export default function useEditorActions({
 
   const interactionHandlers = useMemo(
     () => ({
-      onInteractionStart: beginInteraction,
       onInteractionEnd: endInteraction,
       onDataChange: handleNodeDataChange,
     }),
-    [beginInteraction, endInteraction, handleNodeDataChange],
+    [endInteraction, handleNodeDataChange],
   )
 
   useEffect(() => {

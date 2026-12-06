@@ -71,9 +71,7 @@ export default function EditorPage() {
             edges={editor.edges}
             onInit={editor.onInit}
             onNodesChange={editor.onNodesChange}
-            onNodeDragStart={editor.beginInteraction}
             onNodeDragStop={editor.endInteraction}
-            onSelectionDragStart={editor.beginInteraction}
             onSelectionDragStop={editor.endInteraction}
             onNodesDelete={editor.handleNodesDelete}
             onEdgesDelete={() => setTimeout(() => editor.commitHistory(), 0)}

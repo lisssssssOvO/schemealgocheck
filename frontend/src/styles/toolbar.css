@@ -203,23 +203,6 @@
   padding-left: 36px;
 }
 
-/* Комментарий: П-образная скобка. */
-.tool-thumb--comment {
-  min-height: 56px;
-  justify-content: flex-start;
-  text-align: left;
-}
-
-.tool-thumb--comment .tool-thumb-shape {
-  left: 8%;
-  width: 84%;
-}
-
-.tool-thumb--comment .tool-thumb-label {
-  padding-left: 32%;
-  font-size: 11px;
-}
-
 .toolbar-hint {
   margin: 10px 0 0;
   font-size: 12px;

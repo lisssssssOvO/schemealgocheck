@@ -60,9 +60,6 @@ export default function useEditorHistory({
     setTimeout(() => commitHistory(), 0)
   }, [commitHistory])
 
-  const beginInteraction = useCallback(() => {
-  }, [])
-
   // возвращает холст к одному из сохранённых шагов
   const restore = useCallback(
     (json) => {
@@ -126,7 +123,6 @@ export default function useEditorHistory({
     canUndo,
     canRedo,
     historyVersion,
-    beginInteraction,
     endInteraction,
   }
 }
