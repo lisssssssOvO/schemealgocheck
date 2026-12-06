@@ -1,7 +1,4 @@
-/*
- * Рёбра схемы: перетаскивание отдельных сегментов ломаной,
- * подсветка под курсором и поле правки условия на линии.
- */
+/* Стрелки схемы: участки линии, подсветка и поле для условия. */
 
 .custom-edge {
   cursor: pointer;
@@ -11,7 +8,7 @@
   stroke-width: 26;
 }
 
-/* Выделенное ребро подсвечивается цветом. */
+/* Выделенная стрелка подсвечивается цветом. */
 .react-flow__edge.selected .custom-edge-line,
 .react-flow__edge:focus .custom-edge-line,
 .react-flow__edge:focus-visible .custom-edge-line {
@@ -19,18 +16,14 @@
   stroke-width: 2 !important;
 }
 
-/* Кратковременная подсветка ребра при переходе из списка ошибок. */
+/* Кратковременная подсветка стрелки при переходе из списка ошибок. */
 .react-flow__edge.is-highlighted .custom-edge-line {
   stroke: #f59e0b !important;
   stroke-width: 3 !important;
   filter: drop-shadow(0 0 4px rgba(245, 158, 11, 0.85));
 }
 
-/* Маркеры переподключения: скрыты, пока ребро не выделено.
-
-   React Flow держит их в DOM всегда, поэтому видимость переключаем сами:
-   у выделенного ребра показываем кружки на обоих концах, за которые
-   можно потянуть и переподключить линию. */
+/* Кружки на концах стрелки: появляются при выделении, за них линию переподключают. */
 .react-flow__edgeupdater {
   opacity: 0;
   transition: opacity 0.15s;
@@ -40,8 +33,6 @@
   opacity: 1;
 }
 
-/* Сам кружок рисуем псевдоэлементом: у элемента нулевая заливка,
-   чтобы не перекрывать линию в невыделенном состоянии. */
 .react-flow__edgeupdater::after {
   content: '';
   position: absolute;
@@ -61,7 +52,6 @@
   background: #dbeafe;
 }
 
-/* Полоса захвата сегмента: невидимая. Лежит поверх самой линии. */
 .edge-segment-hit {
   stroke: transparent;
   cursor: grab;
@@ -75,7 +65,7 @@
   cursor: grabbing;
 }
 
-/* Подсветка сегмента под курсором или во время перетаскивания. */
+/* Подсветка участка во время перетаскивания. */
 .edge-segment-highlight {
   fill: none;
   stroke: #2196f3;
@@ -84,7 +74,7 @@
   pointer-events: none;
 }
 
-/* Видимая ручка посередине активного сегмента. */
+/* Видимый кружок на активном участке линии. */
 .edge-segment-handle {
   fill: #4caf50;
   stroke: #ffffff;
@@ -92,7 +82,7 @@
   pointer-events: none;
 }
 
-/* Подпись ребра */
+/* Подпись стрелки */
 
 .edge-text-label {
   position: absolute;
@@ -107,7 +97,6 @@
   z-index: 6;
 }
 
-/* Поле правки условия рисуется поверх холста (HTML-слой). */
 .edge-label-wrapper {
   position: absolute;
   pointer-events: all;

@@ -2,7 +2,7 @@ import { useCallback, useRef } from 'react'
 
 import { nextNodeId } from '../lib/graph.js'
 
-// копирование и вставка выделенного
+// копирование и вставка выделенных блоков
 export default function useEditorClipboard({
   nodes,
   edges,
@@ -16,7 +16,7 @@ export default function useEditorClipboard({
 }) {
   const clipboardRef = useRef(null)
 
-  // кладёт выделенное в буфер
+  // кладёт выделенные блоки и стрелки между ними в буфер
   const copySelection = useCallback(() => {
     const pickedNodes = nodes.filter((node) => node.selected)
     if (pickedNodes.length === 0) return
@@ -32,7 +32,7 @@ export default function useEditorClipboard({
     }
   }, [nodes, edges, snapshot])
 
-  // вставляет копию со сдвигом
+  // вставляет копию со сдвигом вправо-вниз
   const pasteSelection = useCallback(() => {
     const clip = clipboardRef.current
     if (!clip || clip.nodes.length === 0) return

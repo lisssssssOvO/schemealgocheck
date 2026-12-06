@@ -7,7 +7,7 @@ const RESIZE_CORNERS = ['top-left', 'top-right', 'bottom-left', 'bottom-right']
 
 const RESIZE_SIDES = ['top', 'right', 'bottom', 'left']
 
-// общий узел ГОСТ: текст, ресайз, точки входа
+// общий блок схемы: текст, изменение размера, точки соединения
 export default function BaseNode({
   id,
   data,
@@ -41,8 +41,7 @@ export default function BaseNode({
     setEditing(false)
     const trimmed = value.trim()
 
-    // Пустой текст допустим у любого блока: подпись — необязательный реквизит.
-    // Валидатор сам сообщит, если блок без подписи непонятен.
+    // пустой текст допустим: подпись необязательна, валидатор проверит сам.
     if (trimmed !== (data.label ?? '')) {
       data.onLabelChange?.(id, trimmed)
     }
@@ -72,7 +71,7 @@ export default function BaseNode({
     onResizeEnd: () => data.onInteractionEnd?.(),
   }
 
-  // пишет поле узла в data
+  // обновляет настройки блока
   function patchData(patch) {
     data.onDataChange?.(id, patch)
   }

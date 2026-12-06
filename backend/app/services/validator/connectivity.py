@@ -14,7 +14,7 @@ from .common import (
 from .graph_utils import _reachable_from, _reachable_set, _reverse_graph
 
 
-# ищет петлю через парные соединители, из которой нет выхода к «Концу»
+# Ищет петлю через соединители без выхода к «Концу».
 def _validate_connector_loops(
     errors: list[dict[str, Any]],
     checked_ids: list[str],
@@ -28,10 +28,9 @@ def _validate_connector_loops(
         return
 
     reverse = _reverse_graph(adjacency)
-    # Узлы, из которых достижим «Конец».
+    # Кто может дойти до «Конца».
     reaches_end = _reachable_set(ends, reverse)
-    # Смотрим только то, что вообще достижимо из «Начала»: изолированный
-    # остров — отдельная ошибка unreachable_node, не бесконечный цикл.
+    # Смотрим только достижимое из «Начала».
     from_start = _reachable_from(starts, adjacency)
 
     for node_id in checked_ids:
@@ -42,7 +41,7 @@ def _validate_connector_loops(
         if node_id in reaches_end:
             continue
 
-        # Узел должен лежать на цикле: из него можно вернуться в себя.
+        # Узел лежит на цикле, если от него можно вернуться в себя.
         forward = _reachable_set([node_id], adjacency)
         if node_id not in forward:
             continue
@@ -97,10 +96,8 @@ def _validate_connectivity(
             continue
         if node_types[node_id] == INVALID_TERMINATOR:
             continue
-        # Комментарий — аннотация, а не блок алгоритма.
         if node_types[node_id] == COMMENT:
             continue
-        # Соединитель — точка разрыва: его связность проверяется отдельно.
         if node_types[node_id] == CONNECTOR:
             continue
         if node_id in subprogram_nodes:

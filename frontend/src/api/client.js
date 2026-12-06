@@ -2,7 +2,7 @@ import axios from 'axios'
 
 export const TOKEN_KEY = 'token'
 
-// читает payload токена без проверки подписи
+// разбирает сохранённую отметку о входе; подпись здесь не проверяется
 function decodeJwtPayload(token) {
   try {
     const segment = token.split('.')[1]
@@ -22,7 +22,7 @@ function decodeJwtPayload(token) {
   }
 }
 
-// смотрит, не истёк ли срок токена
+// смотрит, не истёк ли срок входа
 function isTokenExpired(token) {
   if (!token) return true
 
@@ -34,7 +34,7 @@ function isTokenExpired(token) {
   return payload.exp * 1000 <= Date.now()
 }
 
-// отдаёт токен, просроченный заодно удаляет
+// отдаёт сохранённую отметку о входе, а просроченную стирает
 export function getValidToken() {
   const token = localStorage.getItem(TOKEN_KEY)
   if (!token) return null

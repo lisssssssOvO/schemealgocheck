@@ -17,7 +17,6 @@ const NODE_SIZES = {
   terminator: { width: 150, height: 64 },
   loop_start: { width: 150, height: 84 },
   loop_end: { width: 150, height: 84 },
-  // Круг должен быть круглым: одинаковые ширина и высота.
   connector: { width: 64, height: 64 },
   comment: { width: 200, height: 80 },
 }
@@ -39,13 +38,13 @@ const DEFAULT_LABELS = {
 
 let nodeCounter = 0
 
-// выдаёт уникальный id узла
+// выдаёт новому блоку уникальный внутренний номер
 export function nextNodeId(prefix = 'node') {
   nodeCounter += 1
   return `${prefix}_${Date.now()}_${nodeCounter}`
 }
 
-// создаёт узел нужного типа
+// создаёт блок нужного типа
 export function createNode(type, position, onLabelChange, interaction) {
   const size = defaultNodeSize(type)
 
@@ -64,7 +63,7 @@ export function createNode(type, position, onLabelChange, interaction) {
   }
 }
 
-// убирает функции из data перед сохранением
+// убирает из настроек блока внутренние обработчики, которые нельзя сохранить в файл
 export function stripHandlers(nodes, edges) {
   return {
     nodes: nodes.map(({ data, ...rest }) => {
@@ -86,7 +85,7 @@ export function stripHandlers(nodes, edges) {
   }
 }
 
-// приводит узлы с сервера к формату холста
+// приводит блоки с сервера к виду, понятному холсту
 export function normalizeNodes(rawNodes, onLabelChange, interaction) {
   return rawNodes.map((node) => {
     const nodeType = node.data?.nodeType ?? node.data?.type ?? node.type
@@ -124,7 +123,7 @@ export function normalizeNodes(rawNodes, onLabelChange, interaction) {
 const VALID_SOURCE_HANDLES = new Set(['out', 'out-left', 'out-right'])
 const VALID_TARGET_HANDLES = new Set(['in'])
 
-// приводит рёбра и чистит старые handle id
+// приводит стрелки в порядок: убирает старые метки точек соединения
 export function normalizeEdges(rawEdges, onLabelChange) {
   return rawEdges.map((edge) => {
     const { sourceHandle, targetHandle, ...rest } = edge
@@ -145,7 +144,7 @@ export function normalizeEdges(rawEdges, onLabelChange) {
   })
 }
 
-// снимок холста без функций: по нему видно, менялась ли схема
+// запоминает состояние холста, чтобы потом понять, что схема изменилась
 export function canvasSnapshot(nodes, edges) {
   return JSON.stringify({
     nodes: nodes.map((node) => ({
@@ -169,7 +168,7 @@ export function canvasSnapshot(nodes, edges) {
   })
 }
 
-// проверяет, что JSON похож на схему
+// проверяет, что в файле лежит описание схемы
 export function validateImportedData(value) {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) {
     return 'Файл должен содержать объект с ключами nodes и edges.'

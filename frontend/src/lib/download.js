@@ -12,7 +12,7 @@ function saveBlob(blob, filename) {
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
-// скачивает то, что лежит в data URL
+// сохраняет картинку, которую браузер подготовил для скачивания
 export async function downloadDataUrl(dataUrl, filename) {
   const response = await fetch(dataUrl)
   const blob = await response.blob()

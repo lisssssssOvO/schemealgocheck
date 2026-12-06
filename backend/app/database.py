@@ -1,4 +1,4 @@
-"""Асинхронное подключение к PostgreSQL: движок, сессии и базовый класс моделей."""
+"""Асинхронное подключение к PostgreSQL."""
 
 from collections.abc import AsyncGenerator
 

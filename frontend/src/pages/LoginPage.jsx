@@ -13,15 +13,13 @@ export default function LoginPage() {
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
 
-  // логинит и сохраняет токен
+  // входит в аккаунт и запоминает вход
   async function handleSubmit(event) {
     event.preventDefault()
     setError('')
     setLoading(true)
 
     try {
-      // Формат не проверяем: под старым аккаунтом может быть любой
-      // логин. Решение принимает сервер.
       const response = await api.post('/auth/login', {
         email: normalizeEmail(email),
         password,

@@ -18,7 +18,7 @@ export default function ValidationPanel({
 }) {
   const hasResult = valid !== undefined && valid !== null
   const selectedType = selectedNode?.data?.nodeType ?? selectedNode?.type
-  // Комментарий — свойство любого блока, кроме соединителя.
+  // комментарий можно добавить к любому блоку, кроме соединителя.
   const canComment =
     Boolean(selectedNode) &&
     selectedType !== 'connector' &&

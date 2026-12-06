@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { canvasSnapshot, normalizeEdges, normalizeNodes } from '../lib/graph.js'
 
-// снимки состояния, отмена и повтор
+// история изменений: шаги назад и вперёд
 export default function useEditorHistory({
   nodes,
   edges,
@@ -25,13 +25,13 @@ export default function useEditorHistory({
     edgesRef.current = edges
   }, [nodes, edges])
 
-  // делает снимок холста без функций
+  // делает снимок холста для истории
   const snapshot = useCallback(
     (nodeList, edgeList) => canvasSnapshot(nodeList, edgeList),
     [],
   )
 
-  // пишет шаг в историю
+  // запоминает нынешний вид холста как шаг истории
   const commitHistory = useCallback(() => {
     if (restoringRef.current) return
 
@@ -56,16 +56,14 @@ export default function useEditorHistory({
     setHistoryVersion((v) => v + 1)
   }, [nodes, edges, snapshot])
 
-  // снимает снимок после жеста
   const endInteraction = useCallback(() => {
     setTimeout(() => commitHistory(), 0)
   }, [commitHistory])
 
-  // пусто: снимок пишется в конце жеста
   const beginInteraction = useCallback(() => {
   }, [])
 
-  // восстанавливает холст из снимка
+  // возвращает холст к одному из сохранённых шагов
   const restore = useCallback(
     (json) => {
       if (!json) return
@@ -89,7 +87,7 @@ export default function useEditorHistory({
     [setNodes, setEdges, handleLabelChangeRef, handleEdgeLabelChangeRef, interactionHandlersRef],
   )
 
-  // откатывает на шаг назад
+  // шаг назад
   const undo = useCallback(() => {
     const history = historyRef.current
     if (history.past.length === 0) return
@@ -100,7 +98,7 @@ export default function useEditorHistory({
     setHistoryVersion((v) => v + 1)
   }, [restore])
 
-  // возвращает отменённый шаг
+  // шаг вперёд после отмены
   const redo = useCallback(() => {
     const history = historyRef.current
     if (history.future.length === 0) return

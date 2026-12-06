@@ -9,7 +9,7 @@ import useEditorHistory from './useEditorHistory.js'
 import useEditorSave from './useEditorSave.js'
 import { applyChangesWithComments, findCommentFor, removeCommentsOf } from '../lib/comments.js'
 
-// собирает все подхуки редактора в один
+// собирает всю работу редактора в одном месте
 export default function useEditor() {
   const navigate = useNavigate()
   const { id } = useParams()
@@ -17,8 +17,6 @@ export default function useEditor() {
   const [nodes, setNodes] = useNodesState([])
   const [edges, setEdges, onEdgesChange] = useEdgesState([])
 
-  // Изменения холста проходят через привязку комментариев: они едут за
-  // родителем и удаляются вместе с ним.
   const onNodesChange = useCallback(
     (changes) => {
       setNodes((current) => applyChangesWithComments(current, changes))
@@ -50,7 +48,7 @@ export default function useEditor() {
     interactionHandlersRef,
   })
 
-  // Удаление через React Flow: вместе с блоком убираем его комментарий.
+  // При удалении блока заодно убираем его комментарий.
   const handleNodesDelete = useCallback(
     (deleted) => {
       const ids = (deleted ?? []).map((node) => node.id)
@@ -118,10 +116,7 @@ export default function useEditor() {
   const { undo, redo } = history
   const { copySelection, pasteSelection } = clipboard
 
-  // Обработчики держим в ref: клавиатурный слушатель подписывается один раз
-  // и всегда вызывает самую свежую версию. Раньше эффект пересоздавался при
-  // каждом изменении nodes/edges, и нажатие «проскакивало» между
-  // переподписками — отсюда нестабильное копирование.
+  // хранит свежие действия для горячих клавиш.
   const keyHandlersRef = useRef({ undo, redo, copy: copySelection, paste: pasteSelection })
 
   useEffect(() => {
@@ -129,7 +124,7 @@ export default function useEditor() {
   }, [undo, redo, copySelection, pasteSelection])
 
   useEffect(() => {
-    // обрабатывает Ctrl+Z/Y/C/V на уровне окна
+    // обрабатывает горячие клавиши: отмена, повтор, копирование, вставка
     function onKeyDown(event) {
       const ctrl = event.ctrlKey || event.metaKey
       if (!ctrl) return
@@ -140,7 +135,6 @@ export default function useEditor() {
         tag === 'INPUT' || tag === 'TEXTAREA' || target?.isContentEditable
       if (isTyping) return
 
-      // event.key зависит от раскладки, поэтому дополнительно смотрим код.
       const key = (event.key || '').toLowerCase()
       const code = event.code || ''
       const handlers = keyHandlersRef.current
@@ -212,7 +206,7 @@ export default function useEditor() {
     valid: save.valid,
     errors: save.errors,
 
-    // Комментарий — свойство выделенного блока.
+    // У выделенного блока ищем его комментарий.
     selectedComment: selectedNode
       ? findCommentFor(nodes, selectedNode.id)
       : null,

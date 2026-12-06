@@ -1,4 +1,4 @@
-"""Формальная проверка схем алгоритмов по ГОСТ 19.701-90."""
+"""Проверка схем алгоритмов по ГОСТ 19.701-90."""
 
 from typing import Any
 
@@ -84,13 +84,10 @@ def validate_schema(nodes: list, edges: list) -> list[dict]:
         if source in outgoing:
             outgoing[source].append(target)
 
-    # Соединители с одинаковым именем — одна логическая точка разрыва.
-    # Склеенные рёбра используем только для достижимости и циклов.
     merged_edges = _merged_edges(valid_edges, nodes)
 
     adjacency = _build_adjacency(merged_edges)
 
-    # Обратные дуги ищем до проверок степеней: замыкающая дуга — не лишний вход.
     cycles, back_edges = _find_cycles(checked_ids, adjacency)
 
     ordinary_incoming: dict[str, list[str]] = {

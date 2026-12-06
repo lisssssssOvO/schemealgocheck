@@ -26,12 +26,7 @@ from .common import (
     _terminator_role,
 )
 
-# Типы блоков, у которых подпись обязательна.
-# Границы цикла сюда не входят: у них свои поля «Имя цикла» и «Условие».
-# predefined включён: отдельной проверки predefined_name_missing нет, поэтому
-# пустой predefined получает ровно одну ошибку empty_node_label.
-# Терминатора в наборе нет намеренно: у него node_types хранит роль
-# (start/end/subroutine), а пустой терминатор ловит invalid_terminator.
+# Блоки с обязательной подписью.
 LABELED_TYPES = frozenset(
     {"process", "decision", DECISION_MULTI, "data", PREDEFINED, CONNECTOR}
 )
@@ -91,7 +86,7 @@ def _parse_nodes(
     return node_ids, node_types, invalid_terminators
 
 
-# разбирает рёбра и отбрасывает висячие
+# Проверяет, что у каждой стрелки есть начало и конец, и что эти блоки существуют.
 def _parse_edges(
     edges: list,
     node_types: dict[str, str | None],
@@ -110,9 +105,6 @@ def _parse_edges(
         target = _edge_end(edge, "target")
         edge_id = _edge_id(edge)
 
-        # Связи комментария не участвуют в графе: он не блок алгоритма,
-        # поэтому его рёбра не влияют на степени, достижимость и циклы.
-        # Проверяем это до «висячих» рёбер: такая связь просто не считается.
         if (
             source is not None
             and node_types.get(source) == COMMENT
@@ -166,8 +158,7 @@ def _validate_node_labels(
 
         node_type = node_types[node_id]
 
-        # У комментария своя ошибка: он не блок алгоритма, а пояснение,
-        # поэтому текст у него обязателен по другой причине.
+        # У комментария отдельный код ошибки — он не блок алгоритма.
         if node_type == COMMENT:
             if not _node_text(node):
                 errors.append(
@@ -183,7 +174,6 @@ def _validate_node_labels(
         if node_type not in LABELED_TYPES:
             continue
 
-        # _node_text уже обрезает пробелы, поэтому «   » тоже пустая подпись.
         if _node_text(node):
             continue
 
@@ -341,9 +331,6 @@ def _validate_structure(
                 )
             )
 
-    # Границы подпрограммы — это терминаторы с именем. Один из пары открывает
-    # тело (0 входов, 1 выход), второй закрывает (1+ входов, 0 выходов).
-    # Терминатор с входами и выходами сразу роль границы не выполняет.
     for node_id in checked_ids:
         if node_types[node_id] != SUBROUTINE:
             continue
@@ -381,9 +368,8 @@ def _validate_structure(
                 )
             )
 
-    # Подписи ветвей. У обычного решения две ветви должны образовывать
-    # логическую пару («да»/«нет», «1»/«0», ...). У множественного решения
-    # подписи любые, лишь бы не повторялись.
+    # У обычного решения подписи образуют логическую пару, у множественного —
+    # любые, лишь бы не повторялись.
     decision_edges: dict[str, list[dict[str, Any]]] = {}
     for source, _target, edge in valid_edges:
         if node_types[source] in {DECISION, DECISION_MULTI}:
@@ -412,7 +398,6 @@ def _validate_structure(
                 )
                 continue
 
-            # «Да» и «да  » — одна и та же подпись.
             key = " ".join(label.split()).casefold()
             labels.append(key)
 
@@ -428,8 +413,6 @@ def _validate_structure(
                 )
             seen_labels.add(key)
 
-        # Пару проверяем только когда обе ветви подписаны и подписи разные:
-        # иначе пользователь получил бы две ошибки об одном и том же.
         if (
             node_type == DECISION
             and len(node_edges) == 2

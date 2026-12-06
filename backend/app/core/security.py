@@ -26,7 +26,6 @@ def verify_password(plain_password: str, password_hash: str) -> bool:
     return pwd_context.verify(plain_password, password_hash)
 
 
-# фиктивная проверка, чтобы время ответа было одинаковым
 def verify_password_dummy(password: str) -> None:
     pwd_context.verify(password, DUMMY_PASSWORD_HASH)
 

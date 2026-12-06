@@ -73,7 +73,7 @@ export default function Toolbar({
 }) {
   const fileInputRef = useRef(null)
 
-  // открывает выбор JSON-файла
+  // открывает окно выбора файла со схемой
   function handleLoadClick() {
     onLoad?.()
     if (fileInputRef.current) {
@@ -82,7 +82,6 @@ export default function Toolbar({
     }
   }
 
-  // отдаёт выбранный файл наверх
   function handleFileChange(event) {
     const file = event.target.files?.[0]
     if (file) onUploadJson?.(file)

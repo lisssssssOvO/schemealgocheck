@@ -6,7 +6,7 @@ import EditorPage from './pages/EditorPage.jsx'
 import LoginPage from './pages/LoginPage.jsx'
 import RegisterPage from './pages/RegisterPage.jsx'
 
-// пускает дальше только при валидном токене
+// пускает дальше только вошедших пользователей
 function ProtectedRoute({ children }) {
   const token = getValidToken()
 
@@ -17,7 +17,7 @@ function ProtectedRoute({ children }) {
   return children
 }
 
-// роутер: логин, регистрация, дашборд, редактор
+// страницы приложения: вход, регистрация, список схем, редактор
 export default function App() {
   return (
     <BrowserRouter>

@@ -1,22 +1,12 @@
-"""Проверки синтаксиса текста в блоках: присваивания и условия.
-
-Ловит «недописанные» выражения, которые иначе проходят как корректные:
-
-* ``i =`` — присваивание без правой части;
-* ``i <`` — сравнение без второго операнда;
-* ``< 10`` — сравнение без левого операнда.
-"""
+"""Проверки синтаксиса текста: ловит оборванные присваивания и сравнения."""
 
 import re
 from typing import Any
 
 from .common import _error
 
-# Присваивание: ``x =``, ``x :=``, ``x +=`` и т.п. Захватываем всё после знака.
-# Одиночное «=» не должно быть частью «==».
 _ASSIGNMENT_RE = re.compile(r"(?<![=!<>])(?::?=|[+\-*/]=)(?!=)")
 
-# Оператор сравнения, с которым работаем.
 _COMPARISON_RE = re.compile(r"<=|>=|==|!=|<|>")
 
 # Буква или цифра — признак того, что операнд на месте.
@@ -24,16 +14,13 @@ _OPERAND_CHAR_RE = re.compile(r"[^\W_]", re.UNICODE)
 
 
 def _has_operand(text: str) -> bool:
-    """Есть ли в строке хоть что-то, кроме пробелов и скобок."""
     cleaned = text.strip().strip("()").strip()
     return bool(cleaned)
 
 
 def unclosed_assignment(text: str) -> bool:
-    """Есть ли присваивание без правой части: ``i =``."""
     for match in _ASSIGNMENT_RE.finditer(text):
         rest = text[match.end():]
-        # Правая часть может продолжаться до конца строки или до «;».
         rhs = rest.split(";")[0]
         if not _has_operand(rhs):
             return True
@@ -41,7 +28,6 @@ def unclosed_assignment(text: str) -> bool:
 
 
 def unclosed_comparison(text: str) -> bool:
-    """Есть ли сравнение без одного из операндов: ``i <`` или ``< 10``."""
     for match in _COMPARISON_RE.finditer(text):
         left = text[: match.start()]
         right = text[match.end():]
@@ -53,13 +39,11 @@ def unclosed_comparison(text: str) -> bool:
 
 
 def _last_operand(text: str) -> str:
-    """Берёт хвост строки до ближайшего разделителя (``and``/``or``/скобка)."""
     parts = re.split(r"\band\b|\bor\b|[()]", text, flags=re.IGNORECASE)
     return parts[-1] if parts else ""
 
 
 def _first_operand(text: str) -> str:
-    """Берёт начало строки до ближайшего разделителя (``and``/``or``/скобка)."""
     parts = re.split(r"\band\b|\bor\b|[()]", text, flags=re.IGNORECASE)
     return parts[0] if parts else ""
 

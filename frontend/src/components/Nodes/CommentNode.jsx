@@ -8,9 +8,8 @@ const COMMON = {
   vectorEffect: 'non-scaling-stroke',
 }
 
-// Где на середине высоты находится правый край фигуры (доля ширины).
-// Прямоугольные блоки доходят почти до края, а скошенные — нет:
-// у параллелограмма правый край уходит влево к низу.
+// Доля ширины, где на середине высоты проходит правый край фигуры:
+// у параллелограмма он скошен и не доходит до края.
 const RIGHT_EDGE_RATIO = {
   data: 0.885,
   io: 0.885,
@@ -19,22 +18,17 @@ const RIGHT_EDGE_RATIO = {
   connector: 0.98,
 }
 
-// Доля ширины, на которой линия комментария касается правого края блока.
 function rightEdgeAtMiddle(nodeType) {
   return RIGHT_EDGE_RATIO[nodeType] ?? 0.9925
 }
 
-// комментарий: аннотация с выноской, в потоке управления не участвует
+// комментарий: в работе алгоритма не участвует
 export default function CommentNode(props) {
   const parentId = props.data?.parentId
-  // Хук вызываем всегда, даже без родителя: количество хуков не должно
-  // зависеть от данных, иначе React сломает порядок.
   const node = useInternalNode(props.id)
   const parent = useInternalNode(parentId ?? '')
 
-  // Зеркалим, когда комментарий ушёл влево от блока: скобка должна
-  // смотреть на блок. Считаем из координат, поэтому отражение меняется
-  // сразу, как только пользователь перетащит комментарий на левую сторону.
+  // Комментарий зеркалим, если он стоит левее своего блока.
   const mirrored = Boolean(
     node &&
       parent &&
@@ -51,18 +45,16 @@ export default function CommentNode(props) {
     const parentHeight = parent.measured?.height ?? parent.height ?? 60
     const parentType = parent.type ?? parent.data?.nodeType
 
-    // У ромба вершина нарисована на 99% ширины (1..99 из viewBox 100),
-    // поэтому линию заводим на 2 px внутрь, иначе остаётся зазор.
+    // вершина ромба на 99% ширины — заводим линию на 2 px внутрь.
     const isDiamond =
       parentType === 'decision' || parentType === 'decision_multi'
     const inset = isDiamond ? 2 : 0
 
-    // Положение вертикальной линии скобки. В SVG она на x=30 из 100.
-    // В зеркальном (левом) варианте оказывается на 70% ширины.
+    // вертикальная линия скобки проходит на 30% ширины, в зеркальном варианте — на 70%
     const BRACKET_X = 0.3
     const bracketX = mirrored ? width * (1 - BRACKET_X) : width * BRACKET_X
 
-    // Родитель в координатах комментария.
+    // расположение блока относительно комментария
     const parentX =
       parent.internals.positionAbsolute.x -
       node.internals.positionAbsolute.x
@@ -70,16 +62,12 @@ export default function CommentNode(props) {
       parent.internals.positionAbsolute.y -
       node.internals.positionAbsolute.y
 
-    // Линия строго горизонтальная и проходит на уровне середины блока:
-    // там у прямоугольника край, у ромба — вершина.
+    // линия на уровне середины блока: там край прямоугольника и вершина ромба
     const lineY = parentY + parentHeight / 2
 
-    // Начало — ровно на вертикальной линии скобки.
     const fromX = bracketX
 
-    // Конец — там, где на середине высоты проходит край блока.
-    // У прямоугольника это почти вся ширина, у параллелограмма правая
-    // сторона скошена, у ромба — вершина ровно по центру.
+    // конец — край блока на середине высоты (у параллелограмма он скошен)
     const edgeRatio = rightEdgeAtMiddle(parentType)
     const toX = mirrored
       ? parentX + (isDiamond ? inset : parentWidth * (1 - edgeRatio))

@@ -12,11 +12,9 @@ from app.core.security import decode_access_token
 from app.database import get_db
 from app.models.user import User
 
-# auto_error=False: свой ответ вместо стандартного, чтобы был заголовок WWW-Authenticate.
 bearer_scheme = HTTPBearer(auto_error=False)
 
 
-# собирает 401 с заголовком WWW-Authenticate
 def _unauthorized(detail: str) -> HTTPException:
     return HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
@@ -46,7 +44,7 @@ async def get_current_user(
     if subject is None:
         raise _unauthorized("Недействительный токен")
 
-    # sub в JWT всегда строка, а id в базе — целое число.
+    # sub в JWT строка, а id в базе — целое число.
     try:
         user_id = int(subject)
     except (TypeError, ValueError):

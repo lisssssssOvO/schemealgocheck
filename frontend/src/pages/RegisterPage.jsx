@@ -17,8 +17,7 @@ export default function RegisterPage() {
   const [password, setPassword] = useState('')
   const [passwordConfirm, setPasswordConfirm] = useState('')
 
-  // Ошибки показываем только после попытки отправить форму (или ухода
-  // из поля), а не на каждый символ.
+  // Ошибки показываем только после попытки отправить форму (или ухода из поля).
   const [submitted, setSubmitted] = useState(false)
   const [emailTouched, setEmailTouched] = useState(false)
   // Ошибка, пришедшая с сервера: показываем под нужным полем.
@@ -168,7 +167,7 @@ export default function RegisterPage() {
   )
 }
 
-// Определяет, к какому полю относится ошибка FastAPI.
+// Привязывает ошибку с сервера к нужному полю формы.
 function parseServerError(err) {
   const detail = err.response?.data?.detail
 

@@ -40,9 +40,7 @@ function ShapeGeometry({ nodeType }) {
       return <circle cx="50" cy="50" r="48" {...COMMON} />
 
     case 'comment':
-      // П-образная скобка: вертикаль на 30% ширины и две короткие
-      // горизонтали (примерно вдвое короче прежних). Пунктирной выноски
-      // здесь нет — соединение с блоком рисуется отдельно (CommentNode).
+      // П-образная скобка; линию-выноску к блоку рисуем отдельно.
       return (
         <>
           <line x1="30" y1="2" x2="30" y2="98" {...COMMON} />
@@ -56,7 +54,7 @@ function ShapeGeometry({ nodeType }) {
   }
 }
 
-// обёртка svg вокруг фигуры
+// обёртка вокруг готовой фигуры
 export default function ShapeSvg({
   nodeType,
   className = 'gost-node-shape',

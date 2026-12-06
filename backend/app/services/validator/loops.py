@@ -1,4 +1,4 @@
-"""Проверки границ цикла (loop_start / loop_end) и их хелперы."""
+"""Проверки границ цикла."""
 
 import re
 from typing import Any
@@ -12,24 +12,18 @@ from .common import (
 from .graph_utils import _reachable_set, _reverse_graph
 from .syntax import check_assignment, check_condition
 
-# Служебные слова: не считаем их переменными в условии.
 _KEYWORDS = frozenset({"and", "or", "not", "true", "false"})
 
-# Имя переменной: начинается с буквы или подчёркивания, дальше буквы и цифры.
-# Числа отдельно не матчатся, потому что не начинаются с [^\W\d].
 _VARIABLE_RE = re.compile(r"[^\W\d]\w*", re.UNICODE)
 
-# Оператор сравнения: подпись с ним можно считать условием цикла.
 _CONDITION_OPERATOR_RE = re.compile(r"<=|>=|!=|==|[<>]")
 
-# Математические операторы, без которых условие не имеет смысла.
-# Допускаем одиночное «=» как в «i = 10», хотя для сравнения лучше «==».
 _MATH_OPERATOR_RE = re.compile(r"<=|>=|!=|==|=|<|>")
 
-# Переменная слева от сравнения: именно она должна меняться в теле.
+# Переменная слева от сравнения должна меняться в теле.
 _LOOP_VARIABLE_RE = re.compile(r"([^\W\d]\w*)\s*(?:<=|>=|!=|==|<|>)", re.UNICODE)
 
-# Блоки ввода-вывода: могут задать переменную своим текстом.
+# Блоки ввода-вывода могут задать переменную своим текстом.
 _IO_TYPES = frozenset({"io", "data"})
 
 
@@ -96,15 +90,13 @@ def _loop_pairs(
     return start_to_end, end_to_start
 
 
-# условие цикла из data (с запасным вариантом из подписи, если она похожа на выражение)
+# условие цикла из data
 def _loop_condition(node: Any, fallback_to_label: bool = False) -> str:
     condition = _node_data_str(node, "condition")
     if condition or not fallback_to_label:
         return condition
 
     label = _node_data_str(node, "label")
-    # Подпись блока часто содержит просто его имя, поэтому берём её,
-    # только если она похожа на условие (есть оператор сравнения).
     if _CONDITION_OPERATOR_RE.search(label):
         return label
     return ""
@@ -115,7 +107,7 @@ def _has_math_operator(condition: str) -> bool:
     return bool(_MATH_OPERATOR_RE.search(condition))
 
 
-# имена переменных из выражения: "count < max and x > 0" -> count, max, x
+# имена переменных из выражения
 def _condition_variables(condition: str) -> list[str]:
     names: list[str] = []
     seen: set[str] = set()
@@ -130,7 +122,7 @@ def _condition_variables(condition: str) -> list[str]:
     return names
 
 
-# переменные, которые обязаны меняться: слева от сравнения
+# переменные, которые обязаны меняться слева от сравнения
 def _loop_changed_variables(condition: str) -> list[str]:
     names: list[str] = []
     for match in _LOOP_VARIABLE_RE.finditer(condition):
@@ -143,7 +135,6 @@ def _loop_changed_variables(condition: str) -> list[str]:
 
 
 def _assigns_variable(text: str, name: str) -> bool:
-    """Есть ли в тексте присвоение или изменение указанной переменной."""
     n = re.escape(name)
     # Присвоение: x = ..., x := ... (но не x == y).
     if re.search(rf"(?<!\w){n}\s*:?=(?!=)", text):
@@ -157,7 +148,6 @@ def _assigns_variable(text: str, name: str) -> bool:
 
 
 def _mentions_variable(text: str, name: str) -> bool:
-    """Упоминается ли имя переменной как отдельное слово."""
     return bool(re.search(rf"(?<!\w){re.escape(name)}(?!\w)", text))
 
 
@@ -173,7 +163,7 @@ def _collect_block_texts(
     ]
 
 
-# переменные условия, заданные до цикла
+# Инициализация — присваивание или ввод в блоке данных.
 def _initialized_before(
     variables: list[str],
     before_ids: set[str],
@@ -191,13 +181,11 @@ def _initialized_before(
             if _assigns_variable(text, name):
                 initialized.add(name)
             elif node_type in _IO_TYPES and _mentions_variable(text, name):
-                # Ввод переменной в блоке данных тоже считается инициализацией.
                 initialized.add(name)
 
     return initialized
 
 
-# переменные условия, которые меняются в теле цикла
 def _changed_inside(
     variables: list[str],
     body_ids: set[str],
@@ -234,16 +222,10 @@ def _validate_loop_variables(
     if not variables:
         return
 
-    # Всё, что достижимо до начала цикла. Для вложенного цикла предки
-    # включают внешний цикл, поэтому идём по обратному графу до конца
-    # и исключаем только узлы собственного тела — иначе блоки,
-    # поднимающиеся выше внешней границы, потеряются.
     reverse = _reverse_graph(adjacency)
     before_ids = _reachable_set([start], reverse) - {start, end}
     before_ids -= body
 
-    # Инициализация внутри внешнего цикла тоже годится: переменная будет
-    # задана на первой итерации, до входа во вложенный цикл.
     initialized = _initialized_before(variables, before_ids, node_types, node_texts)
     changed = _changed_inside(variables, body, node_types, node_texts)
 
@@ -270,8 +252,8 @@ def _validate_loop_variables(
                 )
             )
 
-    # Меняться должны только переменные-счётчики (слева от сравнения).
-    # Границы справа, например max в «count < max», достаточно задать.
+    # Меняются только счётчики слева от сравнения; границы справа
+    # достаточно задать.
     for name in _loop_changed_variables(condition):
         if name not in changed:
             errors.append(
@@ -478,14 +460,12 @@ def _validate_loops(
                     )
                 )
 
-    # --- 7. Синтаксис присваиваний в блоках до цикла и в теле --------------
     if node_texts is None:
         return
 
     reported: set[str] = set()
     for start, end in start_to_end.items():
         body = bodies.get(start, set())
-        # До цикла — предки начала, исключая тело (оно своё).
         reverse = _reverse_graph(adjacency)
         before_ids = _reachable_set([start], reverse) - {start, end} - body
         for node_id in before_ids | body:
@@ -494,21 +474,17 @@ def _validate_loops(
             text = node_texts.get(node_id, "")
             if not text:
                 continue
-            # Проверяем только блоки, где вообще может быть присваивание.
             if not _MATH_OPERATOR_RE.search(text):
                 continue
             check_assignment(errors, node_id, text)
             reported.add(node_id)
 
-    # --- 8. Переменные условия: заданы до цикла и меняются в теле ----------
 
     for start, end in start_to_end.items():
         # Условие может быть задано на любой из двух границ пары.
         condition = loop_conditions.get(start, "") or loop_conditions.get(end, "")
         if not condition:
             continue
-        # Без оператора сравнения это не условие: проверка переменных
-        # смысла не имеет, ошибку уже выдала loop_condition_invalid.
         if not _has_math_operator(condition):
             continue
         body = bodies.get(start, set())

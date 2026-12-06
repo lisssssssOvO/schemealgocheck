@@ -9,7 +9,7 @@ export const clamp = (value) =>
 // расстояние между точками
 export const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y)
 
-// вытаскивает вершины из пути smoothstep
+// вытаскивает углы из готовой линии, нарисованной библиотекой
 export function parsePathPoints(path) {
   const commands = [...path.matchAll(/([MLQ])([^MLQ]*)/g)]
   const points = []
@@ -53,7 +53,7 @@ function bendSegment(a, b, c, size) {
   return `L ${x},${y + bendSize * yDir}Q ${x},${y} ${x + bendSize * xDir},${y}`
 }
 
-// собирает путь со скруглениями
+// собирает линию со скруглёнными углами
 export function buildRoundedPath(points, radius = CORNER_RADIUS) {
   if (points.length < 2) return ''
 
@@ -79,7 +79,7 @@ function projectOnLine(point, line) {
     : { x: point.x, y: line.y }
 }
 
-// считает углы между смещёнными сегментами
+// считает углы между сдвинутыми участками линии
 function cornerPoints(first, second, sharedBasePoint) {
   if (first.vertical && !second.vertical) {
     return [{ x: first.x, y: second.y }]
@@ -101,7 +101,7 @@ function cornerPoints(first, second, sharedBasePoint) {
       ]
 }
 
-// строит ломаную с учётом смещений
+// строит линию с учётом сдвигов участков
 export function buildLayout(basePoints, offsetFor) {
   const count = basePoints.length - 1
   if (count < 1) return { points: basePoints, segments: [] }
@@ -157,7 +157,7 @@ export function buildLayout(basePoints, offsetFor) {
   return { points, segments }
 }
 
-// читает смещения сегментов из data
+// читает сдвиги участков, сохранённые вместе с линией
 export function readOffsets(raw) {
   const map = {}
   if (!Array.isArray(raw)) return map
@@ -173,7 +173,7 @@ export function readOffsets(raw) {
   return map
 }
 
-// упаковывает смещения для сохранения
+// превращает сдвиги участков в вид, удобный для сохранения
 export function offsetsToList(map) {
   return Object.entries(map)
     .map(([key, value]) => ({

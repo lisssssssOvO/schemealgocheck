@@ -10,7 +10,7 @@ import {
 } from '../lib/graph.js'
 import { downloadDataUrl, downloadText } from '../lib/download.js'
 
-// экспорт в SVG/PNG и обмен JSON
+// сохраняет схему картинкой и в файле
 export default function useEditorExport({
   nodes,
   edges,
@@ -24,7 +24,7 @@ export default function useEditorExport({
 }) {
   const [exporting, setExporting] = useState(null)
 
-  // снимает холст в картинку и скачивает
+  // делает снимок холста и скачивает его
   const handleExport = useCallback(
     async (format) => {
       if (nodes.length === 0) {
@@ -64,7 +64,8 @@ export default function useEditorExport({
             height: `${height}px`,
             transform: `translate(${viewportTransform.x}px, ${viewportTransform.y}px) scale(${viewportTransform.zoom})`,
           },
-          // Библиотека клонирует только холст, поэтому скрываем служебные элементы через filter.
+          // Библиотека копирует только холст, поэтому служебные элементы
+          // (точки соединения, кнопки, рамки) отсекаем здесь.
           filter: (node) => {
             const cls = node?.classList
             if (!cls) return true
@@ -80,7 +81,6 @@ export default function useEditorExport({
           },
         }
 
-        // Скрываем служебные элементы стрелок вручную, так как CSS в клоне не срабатывает.
         const serviceNodes = viewport.querySelectorAll(
           '.edge-segment-hit, .edge-segment-highlight, .edge-segment-handle',
         )
@@ -126,12 +126,12 @@ export default function useEditorExport({
     [nodes, setMessage],
   )
 
-  // скачивает схему в SVG
+  // скачивает схему как картинку SVG
   const handleExportSvg = useCallback(() => handleExport('svg'), [handleExport])
-  // скачивает схему в PNG
+  // скачивает схему как картинку PNG
   const handleExportPng = useCallback(() => handleExport('png'), [handleExport])
 
-  // скачивает схему в JSON
+  // скачивает схему файлом, который можно загрузить обратно
   const handleDownloadJson = useCallback(() => {
     const clean = stripHandlers(nodes, edges)
     const json = JSON.stringify(clean, null, 2)
@@ -139,12 +139,11 @@ export default function useEditorExport({
     setMessage({ type: 'success', text: 'Файл schema.json скачан.' })
   }, [nodes, edges, setMessage])
 
-  // сбрасывает прошлое сообщение перед выбором файла
   const handleLoad = useCallback(() => {
     setMessage(null)
   }, [setMessage])
 
-  // читает JSON и заменяет холст
+  // читает файл схемы и заменяет им холст
   const handleUploadJson = useCallback(
     async (file) => {
       if (!file) return

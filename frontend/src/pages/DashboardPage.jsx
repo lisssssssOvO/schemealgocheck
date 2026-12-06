@@ -17,7 +17,7 @@ function formatDate(value) {
   })
 }
 
-// список схем с удалением
+// список сохранённых схем
 export default function DashboardPage() {
   const navigate = useNavigate()
 
@@ -26,7 +26,7 @@ export default function DashboardPage() {
   const [error, setError] = useState('')
   const [deletingId, setDeletingId] = useState(null)
 
-  // тянет список схем с сервера
+  // загружает список схем с сервера
   const loadSchemas = useCallback(async () => {
     setLoading(true)
     setError('')
@@ -47,7 +47,7 @@ export default function DashboardPage() {
     loadSchemas()
   }, [loadSchemas])
 
-  // чистит токен и уводит на логин
+  // забывает вход и возвращает на страницу входа
   function handleLogout() {
     localStorage.removeItem(TOKEN_KEY)
     navigate('/login', { replace: true })

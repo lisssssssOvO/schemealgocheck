@@ -14,7 +14,7 @@ import { edgeTypes } from '../components/Edges/index.js'
 import useEditor from '../hooks/useEditor.js'
 import { EDGE_OPTIONS } from '../lib/graph.js'
 
-// страница редактора: холст и панели
+// страница редактора
 export default function EditorPage() {
   const navigate = useNavigate()
   const editor = useEditor()

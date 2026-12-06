@@ -1,4 +1,4 @@
-"""Общие константы и утилиты разбора узлов и рёбер."""
+"""Общие константы."""
 
 from typing import Any
 
@@ -11,8 +11,7 @@ SINGLE_IN_SINGLE_OUT_TYPES = frozenset(
     }
 )
 
-# Допустимые пары подписей обычного решения.
-# frozenset отсекает и одинаковые подписи («да»/«да»), и смешивание форматов.
+# Допустимые пары подписей. 
 DECISION_PAIRS = (
     frozenset({"да", "нет"}),
     frozenset({"1", "0"}),
@@ -33,11 +32,8 @@ SUBROUTINE = "subroutine"
 
 PREDEFINED = "predefined"
 
-# Соединитель — точка разрыва линии. Может сливать несколько входов
-# или продолжать одну линию одним выходом.
 CONNECTOR = "connector"
 
-# Комментарий — визуальная аннотация, в потоке управления не участвует.
 COMMENT = "comment"
 
 INVALID_TERMINATOR = "invalid_terminator"

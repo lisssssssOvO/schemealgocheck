@@ -1,9 +1,4 @@
-"""Проверки соединителей (точек разрыва линии).
-
-Соединитель либо сливает несколько входящих линий (несколько входов, 0 выходов),
-либо продолжает линию (0 входов, ровно 1 выход). Пара соединителей с одинаковым
-именем — это одна логическая точка: вторая половина линии.
-"""
+"""Проверки соединителей."""
 
 from typing import Any
 
@@ -89,8 +84,7 @@ def _validate_connectors(
 
     by_name, display = _connector_names(nodes)
 
-    # Прямая стрелка между парными соединителями недопустима: пара и так
-    # обозначает одну логическую точку, стрелка между ними — петля.
+    # Стрелка между парными соединителями — ошибка.
     direct_link: set[tuple[str, str]] = set()
     for key, node_ids in by_name.items():
         if not key or len(node_ids) != 2:
@@ -118,7 +112,7 @@ def _validate_connectors(
             )
 
     for key, node_ids in by_name.items():
-        # Безымянный соединитель пары не требует: склеивать нечего.
+        # Безымянный соединитель пары не требует, склеивать нечего.
         if not key:
             continue
 
@@ -151,17 +145,12 @@ def _validate_connectors(
     return set(connector_ids)
 
 
-# рёбра, «склеенные» по парам соединителей с одинаковым именем
 def _merged_edges(
     edges: list[tuple[str, str, dict[str, Any]]],
     nodes: list,
 ) -> list[tuple[str, str]]:
-    """Стягивает парные соединители в один логический узел.
-
-    Пара с одинаковым именем — одна точка разрыва, поэтому в графе она
-    должна быть ровно одним узлом. Дублировать рёбра нельзя: лишние пути
-    ломают поиск обратных дуг и дают ложные «нет входящих связей».
-    """
+    """Стягивает парные соединители в один узел графа. 
+    Дублировать рёбра нельзя: лишние пути ломают поиск обратных дуг."""
     by_name, _display = _connector_names(nodes)
     representative: dict[str, str] = {}
     for node_ids in by_name.values():
@@ -177,11 +166,10 @@ def _merged_edges(
     merged: list[tuple[str, str]] = []
     seen: set[tuple[str, str]] = set()
 
+    # Стягиваем пары в один узел.
     for source, target, _edge in edges:
         start = canonical(source)
         end = canonical(target)
-        # Петля, возникшая из-за стягивания пары, — не настоящая дуга.
-        # Исходную петлю узла (source == target) сохраняем.
         if start == end and source != target:
             continue
         pair = (start, end)

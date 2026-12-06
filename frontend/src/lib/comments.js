@@ -1,9 +1,5 @@
-// Комментарий — не отдельный блок схемы, а свойство родительского блока.
-//
-// Связь хранится на самом комментарии: data.parentId (кто его держит)
-// и data.offset (смещение относительно родителя). Позиция комментария
-// всегда вычисляется из позиции родителя, поэтому при перемещении блока
-// комментарий едет вместе с ним, а при удалении родителя исчезает.
+// Комментарий связан со своим блоком: он запоминает, к какому блоку
+// прикреплён, движется за блоком и удаляется вместе с ним.
 
 import { nextNodeId } from './graph.js'
 
@@ -16,17 +12,14 @@ export const COMMENT_HEIGHT = 72
 // расстояние от правого края блока до комментария
 const COMMENT_GAP = 10
 
-// тип узла с учётом обоих форматов хранения
 export function nodeTypeOf(node) {
   return node?.data?.nodeType ?? node?.type
 }
 
-// создаёт комментарий, привязанный к родительскому блоку
+// создаёт комментарий рядом с блоком, к которому он прикреплён
 export function createCommentNode(parent, callbacks = {}) {
   const parentWidth = parent.measured?.width ?? parent.width ?? 150
   const parentHeight = parent.measured?.height ?? parent.height ?? 60
-  // Строго справа от блока, по вертикали — по центру блока,
-  // чтобы выноска была ровной горизонтальной линией.
   const offset = {
     x: parentWidth + COMMENT_GAP,
     y: Math.round((parentHeight - COMMENT_HEIGHT) / 2),
@@ -53,7 +46,7 @@ export function createCommentNode(parent, callbacks = {}) {
   }
 }
 
-// ставит комментарий в позицию относительно родителя
+// ставит комментарий туда же относительно блока, где он был
 function placeNearParent(comment, parent) {
   const offset = comment.data?.offset ?? { x: 0, y: 0 }
   return {
@@ -65,9 +58,7 @@ function placeNearParent(comment, parent) {
   }
 }
 
-// Запоминает смещение после перетаскивания самого комментария.
-// По вертикали комментарий встаёт на центр блока: тогда линия соединения
-// всегда горизонтальная и упирается точно в край (у ромба — в вершину).
+// Запоминает, насколько комментарий отодвинут от блока после перетаскивания.
 function rememberOffset(comment, parent) {
   const parentHeight = parent.measured?.height ?? parent.height ?? 60
   const commentHeight = comment.measured?.height ?? comment.height ?? 72
@@ -88,7 +79,7 @@ function rememberOffset(comment, parent) {
   }
 }
 
-// находит комментарий выделенного блока
+// находит комментарий, прикреплённый к блоку
 export function findCommentFor(nodes, parentId) {
   return (
     nodes.find(
@@ -99,7 +90,6 @@ export function findCommentFor(nodes, parentId) {
   )
 }
 
-// Проверяет, изменились ли координаты между двумя версиями узла.
 function moved(before, after) {
   if (!before || !after) return false
   return (
@@ -108,12 +98,7 @@ function moved(before, after) {
   )
 }
 
-// Применяет изменения холста и поддерживает связь комментариев с блоками.
-//
-// NodeChangeset из React Flow не отдаёт список всех изменений, поэтому
-// удаление обрабатывается отдельно в onNodesDelete, а здесь мы следим
-// только за перемещением: комментарий едет за родителем либо запоминает
-// своё смещение.
+// Двигаем комментарий вместе с блоком.
 export function applyChangesWithComments(nodes, changes) {
   const next = changes.applyTo(nodes)
 
@@ -146,10 +131,7 @@ export function applyChangesWithComments(nodes, changes) {
   })
 }
 
-// Убирает комментарии удалённых блоков (для onNodesDelete).
-// Заодно чистит ссылки commentId у родителей: иначе после удаления
-// комментария кнопка «Добавить комментарий» перестаёт работать — блок
-// продолжает ссылаться на несуществующий узел.
+// Удаляет комментарии удалённых блоков и стирает у блоков ссылки на них.
 export function removeCommentsOf(nodes, deletedIds) {
   const ids = new Set(deletedIds)
 
@@ -169,7 +151,6 @@ export function removeCommentsOf(nodes, deletedIds) {
       )
     : nodes
 
-  // Ссылка считается устаревшей, если такого комментария больше нет.
   const existing = new Set(kept.map((node) => node.id))
   let changed = false
 

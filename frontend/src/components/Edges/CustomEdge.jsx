@@ -25,7 +25,7 @@ const LABEL_CLEAR = 30
 
 const LABEL_POSITION = 0.14
 
-// ищет место для ручки сегмента
+// ищет место для кружка, за который тянут участок линии
 function handlePointFor(segment, avoid) {
   const { a, b } = segment
   // точка на отрезке по доле длины
@@ -44,7 +44,7 @@ function handlePointFor(segment, avoid) {
     : nearerEnd
 }
 
-// ребро с подписью и перетаскиванием сегментов
+// стрелка с подписью и перетаскиванием участков
 export default function CustomEdge({
   id,
   source,
@@ -130,7 +130,7 @@ export default function CustomEdge({
       : hitSegments.find((segment) => segment.baseIndex === activeIndex) ??
         null
 
-  // записывает смещения сегментов в data ребра
+  // обновляет настройки линии: запоминает, насколько сдвинут участок
   const commitOffsets = useCallback(
     (map) => {
       const list = offsetsToList(map)
@@ -149,7 +149,7 @@ export default function CustomEdge({
     [id, setEdges],
   )
 
-  // начинает тянуть сегмент за собой
+  // начинает тянуть участок линии за собой
   const onSegmentMouseDown = useCallback(
     (event, segment) => {
       if (event.button !== 0) return
@@ -172,12 +172,11 @@ export default function CustomEdge({
       setHovered(index)
       setDraft({ ...stored })
 
-      // двигает сегмент поперёк себя
+      // позволяет отодвинуть участок линии в сторону, чтобы она не перекрывала блоки
       function onMouseMove(moveEvent) {
         const drag = dragRef.current
         if (!drag) return
 
-        // Экранные пиксели делим на масштаб: иначе при зуме линия бежит за курсором.
         const zoom = getZoom() || 1
         const deltaX = (moveEvent.clientX - drag.startX) / zoom
         const deltaY = (moveEvent.clientY - drag.startY) / zoom
@@ -189,7 +188,7 @@ export default function CustomEdge({
         setDraft(next)
       }
 
-      // фиксирует смещение после жеста
+      // запоминает сдвиг после того, как кнопку мыши отпустили
       function onMouseUp() {
         window.removeEventListener('mousemove', onMouseMove)
         window.removeEventListener('mouseup', onMouseUp)
@@ -208,7 +207,7 @@ export default function CustomEdge({
     [stored, commitOffsets, getZoom],
   )
 
-  // сохраняет подпись ребра
+  // сохраняет подпись стрелки
   function commitLabel() {
     setEditing(false)
     const trimmed = value.trim()
@@ -238,7 +237,6 @@ export default function CustomEdge({
     ? handlePointFor(activeSegment, labelPoint)
     : null
 
-  // Цвет атрибутом, а не через CSS: при экспорте в SVG/PNG внешние стили не попадают.
   const edgeStyle = {
     stroke: '#64748b',
     strokeWidth: 1.5,

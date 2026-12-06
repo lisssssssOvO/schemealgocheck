@@ -93,7 +93,7 @@
   fill: #334155;
 }
 
-/* Цвет иконок для кнопок зума */
+/* Цвет иконок для кнопок приближения */
 .editor-canvas .react-flow__controls-button svg {
   fill: #334155;
 }

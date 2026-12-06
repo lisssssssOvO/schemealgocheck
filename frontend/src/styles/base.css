@@ -38,7 +38,7 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-/* Типографика */
+/* Шрифты и текст */
 
 h1,
 h2,
@@ -119,12 +119,12 @@ a:hover {
   font-size: 12px;
 }
 
-/* Подсказка-ошибка под полем (например, пароли не совпадают). */
+/* Подсказка-ошибка под полем. */
 .field-hint--error {
   color: var(--color-danger-text);
 }
 
-/* Поле с ошибкой: красная рамка, чтобы ошибка читалась и без текста. */
+/* Поле с ошибкой. */
 .input--invalid {
   border-color: var(--color-danger-border);
 }
@@ -231,13 +231,11 @@ a:hover {
   color: var(--color-muted);
 }
 
-/* Кнопка-ссылка не должна растягиваться на всю ширину. */
 .button-auto {
   width: auto;
   margin-top: 0;
 }
 
-/* Скрытый input для выбора файла. */
 .visually-hidden {
   position: absolute;
   width: 1px;

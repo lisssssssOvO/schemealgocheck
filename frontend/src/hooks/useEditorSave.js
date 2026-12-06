@@ -37,15 +37,12 @@ export default function useEditorSave({
   const [checking, setChecking] = useState(false)
   const [checkResult, setCheckResult] = useState(null)
 
-  // Снимок холста на момент последнего сохранения (или загрузки).
   const savedSnapshotRef = useRef('')
-  // Имя на момент последнего сохранения (или загрузки).
   const savedNameRef = useRef('')
-  // Готов ли исходный снимок: до загрузки схемы сравнивать не с чем.
   const readyRef = useRef(false)
   const [isDirty, setIsDirty] = useState(false)
 
-  // Сохраняем функции в statusRef, чтобы другие хуки могли их вызвать.
+  // Запоминаем показ сообщений, чтобы им могли пользоваться другие части редактора.
   useEffect(() => {
     statusRef.current.setMessage = setMessage
     statusRef.current.setCheckResult = setCheckResult
@@ -53,7 +50,7 @@ export default function useEditorSave({
 
   useEffect(() => {
     if (!id) {
-      // Новая схема: исходное состояние — пустой холст.
+      // Для новой схемы отправной точкой считаем пустой холст.
       savedSnapshotRef.current = canvasSnapshot([], [])
       savedNameRef.current = 'Новая схема'
       readyRef.current = true
@@ -76,7 +73,6 @@ export default function useEditorSave({
 
         setName(schema.name ?? 'Без названия')
 
-        // Берем обработчики из ref, потому что они создаются позже в useEditorActions.
         const loadedNodes = normalizeNodes(
           data.nodes ?? [],
           handleLabelChangeRef.current,
@@ -90,7 +86,6 @@ export default function useEditorSave({
         setNodes(loadedNodes)
         setEdges(loadedEdges)
 
-        // Загруженная схема — отправная точка, изменений ещё нет.
         savedSnapshotRef.current = canvasSnapshot(loadedNodes, loadedEdges)
         savedNameRef.current = (schema.name ?? 'Без названия').trim()
         readyRef.current = true
@@ -121,7 +116,7 @@ export default function useEditorSave({
     setEdges,
   ])
 
-  // Пересчитывает флаг изменений при каждом обновлении холста или имени.
+  // обновляет пометку «изменено» при каждом изменении холста или названия
   useEffect(() => {
     if (!readyRef.current) return
     const current = canvasSnapshot(nodes, edges)
@@ -134,8 +129,6 @@ export default function useEditorSave({
     if (!isDirty) return undefined
 
     function onBeforeUnload(event) {
-      // Современные браузеры показывают своё окно, текст не используется,
-      // но preventDefault и returnValue нужны, чтобы окно появилось.
       event.preventDefault()
       event.returnValue = UNSAVED_MESSAGE
       return UNSAVED_MESSAGE
@@ -145,7 +138,7 @@ export default function useEditorSave({
     return () => window.removeEventListener('beforeunload', onBeforeUnload)
   }, [isDirty])
 
-  // сохраняет схему в БД
+  // сохраняет схему на сервере
   const handleSave = useCallback(async () => {
     setSaving(true)
     setMessage(null)

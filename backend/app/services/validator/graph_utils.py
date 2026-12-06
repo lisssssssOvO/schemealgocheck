@@ -1,4 +1,4 @@
-"""Утилиты теории графов: смежность, достижимость, поиск циклов."""
+"""Смежность, достижимость, поиск циклов."""
 
 from collections.abc import Iterable
 
@@ -60,7 +60,8 @@ def _reverse_graph(adjacency: dict[str, list[str]]) -> dict[str, list[str]]:
     return reverse
 
 
-# собирает все узлы цикла из обратной дуги
+# Узел принадлежит циклу, если из него достижим конец обратной дуги,
+# а сама дуга достижима обратно.
 def _natural_loop(
     source: str,
     target: str,
@@ -82,7 +83,8 @@ def _natural_loop(
     return frozenset(loop)
 
 
-# ищет циклы обходом в глубину
+# Возвращает найденные циклы и множество обратных дуг, чтобы не считать их
+# лишними входами при проверке степеней.
 def _find_cycles(
     node_ids: list[str],
     adjacency: dict[str, list[str]],
