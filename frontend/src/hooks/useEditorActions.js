@@ -1,12 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { addEdge, reconnectEdge } from '@xyflow/react'
 
+// блоки решения: у них подпись ветви на стрелке
+const DECISION_TYPES = new Set(['decision', 'decision_multi'])
+
 import {
   DEFAULT_NODE_HEIGHT,
   DEFAULT_NODE_WIDTH,
   EDGE_OPTIONS,
   createNode,
 } from '../lib/graph.js'
+import { createCommentNode, findCommentFor } from '../lib/comments.js'
 
 // правки данных, связи и переход к ошибкам
 export default function useEditorActions({
@@ -81,6 +85,64 @@ export default function useEditorActions({
     [setNodes, commitHistory, clearCheckResult],
   )
 
+  // добавляет комментарий справа от выделенного блока
+  const addComment = useCallback(() => {
+    if (!selectedNode) return
+    // Ориентируемся на реально существующий комментарий, а не на ссылку
+    // commentId: она могла остаться после удаления узла.
+    if (findCommentFor(nodes, selectedNode.id)) return
+
+    const comment = createCommentNode(selectedNode, {
+      onLabelChange: handleLabelChange,
+      interaction: interactionHandlersRef.current,
+    })
+
+    setNodes((current) => [
+      ...current.map((node) => {
+        if (node.id === selectedNode.id) {
+          // Родитель остаётся выделенным: пользователь тут же правит
+          // текст комментария в правой панели.
+          return {
+            ...node,
+            data: { ...node.data, commentId: comment.id },
+          }
+        }
+        return { ...node, selected: false }
+      }),
+      comment,
+    ])
+    clearCheckResult()
+    setTimeout(() => commitHistory(), 0)
+  }, [
+    selectedNode,
+    nodes,
+    setNodes,
+    handleLabelChange,
+    interactionHandlersRef,
+    commitHistory,
+    clearCheckResult,
+  ])
+
+  // правит текст комментария выделенного блока
+  const updateComment = useCallback(
+    (text) => {
+      if (!selectedNode) return
+      const comment = findCommentFor(nodes, selectedNode.id)
+      if (!comment) return
+
+      setNodes((current) =>
+        current.map((node) =>
+          node.id === comment.id
+            ? { ...node, data: { ...node.data, label: text } }
+            : node,
+        ),
+      )
+      clearCheckResult()
+      setTimeout(() => commitHistory(), 0)
+    },
+    [selectedNode, nodes, setNodes, commitHistory, clearCheckResult],
+  )
+
   // правит подпись ребра
   const handleEdgeLabelChange = useCallback(
     (edgeId, label) => {
@@ -151,22 +213,108 @@ export default function useEditorActions({
     [setEdges, commitHistory, clearCheckResult],
   )
 
-  // не даёт соединить узел с собой и дубли
+  // не даёт соединить узел с собой и дубли,
+  // а также ограничивает число стрелок из блока
+  const reconnectingEdgeRef = useRef(null)
+
   const isValidConnection = useCallback(
     (connection) => {
       if (connection.source === connection.target) return false
 
-      const exists = edges.some(
+      // Ребро, которое сейчас переподключают, из проверок исключаем:
+      // иначе оно блокировало бы само себя.
+      const movingId = reconnectingEdgeRef.current?.id
+      const otherEdges = movingId
+        ? edges.filter((edge) => edge.id !== movingId)
+        : edges
+
+      const exists = otherEdges.some(
         (edge) =>
           edge.source === connection.source &&
           edge.target === connection.target &&
           edge.sourceHandle === connection.sourceHandle &&
           edge.targetHandle === connection.targetHandle,
       )
-      return !exists
+      if (exists) return false
+
+      const sourceNode = nodes.find((node) => node.id === connection.source)
+      const targetNode = nodes.find((node) => node.id === connection.target)
+      const sourceType = sourceNode?.data?.nodeType ?? sourceNode?.type
+      const targetType = targetNode?.data?.nodeType ?? targetNode?.type
+
+      // Комментарий — аннотация: связей у него нет.
+      if (sourceType === 'comment' || targetType === 'comment') return false
+
+      // Парные соединители — одна логическая точка: стрелка между ними
+      // была бы петлёй в никуда.
+      if (sourceType === 'connector' && targetType === 'connector') {
+        const sourceName = String(sourceNode?.data?.label ?? '')
+          .trim()
+          .toLowerCase()
+        const targetName = String(targetNode?.data?.label ?? '')
+          .trim()
+          .toLowerCase()
+        if (sourceName && sourceName === targetName) return false
+      }
+
+      // У «Конца» исходящих связей быть не может (правило 3 бэкенда).
+      if (sourceType === 'end') return false
+
+      const hasIncoming = (nodeId) =>
+        otherEdges.some((edge) => edge.target === nodeId)
+      const hasOutgoing = (nodeId) =>
+        otherEdges.some((edge) => edge.source === nodeId)
+
+      // Соединитель — либо слияние входов, либо продолжение одним выходом.
+      if (targetType === 'connector' && hasOutgoing(connection.target)) {
+        return false
+      }
+      if (sourceType === 'connector') {
+        if (hasIncoming(connection.source)) return false
+        const fromConnector = otherEdges.filter(
+          (edge) => edge.source === connection.source,
+        ).length
+        if (fromConnector >= 1) return false
+      }
+
+      const fromSameHandle = otherEdges.filter(
+        (edge) =>
+          edge.source === connection.source &&
+          edge.sourceHandle === connection.sourceHandle,
+      ).length
+
+      // У «Начала» ровно один выход (правило 2 бэкенда).
+      if (sourceType === 'start') {
+        return !hasOutgoing(connection.source)
+      }
+
+      // «Множественное решение» — общий нижний выход, стрелок сколько угодно.
+      if (sourceType === 'decision_multi') return true
+
+      // Обычное «Решение»: две ветви с разных точек, по одной на точку.
+      if (sourceType === 'decision') {
+        const fromNode = otherEdges.filter(
+          (edge) => edge.source === connection.source,
+        ).length
+        if (fromNode >= 2) return false
+        return fromSameHandle === 0
+      }
+
+      // Все остальные блоки: из одной точки только одна стрелка.
+      return fromSameHandle === 0
     },
-    [edges],
+    [edges, nodes],
   )
+
+  // запоминает ребро, которое тянут за конец
+  const onReconnectStart = useCallback((_event, edge) => {
+    reconnectingEdgeRef.current = edge
+  }, [])
+
+  // забывает переподключаемое ребро
+  const onReconnectEnd = useCallback(() => {
+    reconnectingEdgeRef.current = null
+  }, [])
 
   // добавляет блок на холст со смещением
   const addNode = useCallback(
@@ -279,9 +427,13 @@ export default function useEditorActions({
     handleLabelChange,
     handleNodeDataChange,
     handleEdgeLabelChange,
+    addComment,
+    updateComment,
     interactionHandlers,
     onConnect,
     onReconnect,
+    onReconnectStart,
+    onReconnectEnd,
     isValidConnection,
     addNode,
     onInit,

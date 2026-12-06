@@ -61,7 +61,10 @@ export default function CustomEdge({
   const { setEdges, getZoom } = useReactFlow()
 
   const sourceNode = useNodesData(source)
-  const isDecisionSource = sourceNode?.type === 'decision'
+  const sourceType = sourceNode?.type ?? sourceNode?.data?.nodeType
+  // Подпись ветви есть только у блоков решения.
+  const isDecisionSource =
+    sourceType === 'decision' || sourceType === 'decision_multi'
 
   const [editing, setEditing] = useState(false)
   const [value, setValue] = useState(label ?? '')

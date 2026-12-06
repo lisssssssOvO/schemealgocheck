@@ -17,6 +17,9 @@ export default function BaseNode({
   sideOutputs = false,
   labelPlaceholder = '',
   loopFields = false,
+  noHandles = false,
+  resizable = true,
+  shapeMirrored = false,
 }) {
   const [editing, setEditing] = useState(false)
   const [value, setValue] = useState(data.label ?? '')
@@ -76,7 +79,7 @@ export default function BaseNode({
 
   return (
     <>
-      {selected && (
+      {selected && resizable && (
         <>
           {RESIZE_CORNERS.map((position) => (
             <NodeResizeControl
@@ -106,9 +109,11 @@ export default function BaseNode({
         onDoubleClick={loopFields ? undefined : () => setEditing(true)}
         title={loopFields ? undefined : 'Двойной клик — изменить текст'}
       >
-        <ShapeSvg nodeType={shapeType} />
+        <ShapeSvg nodeType={shapeType} mirrored={shapeMirrored} />
 
-        <Handle type="target" position={Position.Top} id="in" />
+        {!noHandles && (
+          <Handle type="target" position={Position.Top} id="in" />
+        )}
 
         {sideOutputs && (
           <>
@@ -174,12 +179,14 @@ export default function BaseNode({
           </div>
         )}
 
-        <Handle
-          type="source"
-          position={Position.Bottom}
-          id="out"
-          className="gost-handle"
-        />
+        {!noHandles && (
+          <Handle
+            type="source"
+            position={Position.Bottom}
+            id="out"
+            className="gost-handle"
+          />
+        )}
       </div>
     </>
   )

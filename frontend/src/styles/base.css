@@ -119,6 +119,21 @@ a:hover {
   font-size: 12px;
 }
 
+/* Подсказка-ошибка под полем (например, пароли не совпадают). */
+.field-hint--error {
+  color: var(--color-danger-text);
+}
+
+/* Поле с ошибкой: красная рамка, чтобы ошибка читалась и без текста. */
+.input--invalid {
+  border-color: var(--color-danger-border);
+}
+
+.input--invalid:focus {
+  border-color: var(--color-danger-text);
+  box-shadow: 0 0 0 3px rgba(185, 28, 28, 0.12);
+}
+
 .input {
   width: 100%;
   padding: 9px 12px;

@@ -10,7 +10,12 @@ from .common import (
     _node_id,
     _node_text,
 )
-from .connectivity import _validate_connectivity, _validate_cycles
+from .connectivity import (
+    _validate_connector_loops,
+    _validate_connectivity,
+    _validate_cycles,
+)
+from .connectors import _merged_edges, _validate_connectors
 from .graph_utils import _build_adjacency, _find_cycles
 from .loops import _loop_condition, _loop_name, _validate_loops
 from .structure import (
@@ -79,9 +84,11 @@ def validate_schema(nodes: list, edges: list) -> list[dict]:
         if source in outgoing:
             outgoing[source].append(target)
 
-    adjacency = _build_adjacency(
-        (source, target) for source, target, _ in valid_edges
-    )
+    # Соединители с одинаковым именем — одна логическая точка разрыва.
+    # Склеенные рёбра используем только для достижимости и циклов.
+    merged_edges = _merged_edges(valid_edges, nodes)
+
+    adjacency = _build_adjacency(merged_edges)
 
     # Обратные дуги ищем до проверок степеней: замыкающая дуга — не лишний вход.
     cycles, back_edges = _find_cycles(checked_ids, adjacency)
@@ -131,7 +138,26 @@ def validate_schema(nodes: list, edges: list) -> list[dict]:
 
     _validate_node_labels(errors, nodes, node_types)
 
+    _validate_connectors(
+        errors,
+        checked_ids,
+        node_types,
+        incoming,
+        outgoing,
+        nodes,
+    )
+
     _validate_cycles(errors, cycles, node_types)
+
+    _validate_connector_loops(
+        errors,
+        checked_ids,
+        node_types,
+        starts,
+        ends,
+        adjacency,
+        subprogram_nodes,
+    )
 
     _validate_loops(
         errors,

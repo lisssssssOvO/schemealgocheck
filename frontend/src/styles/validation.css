@@ -4,6 +4,37 @@
   margin-top: 8px;
 }
 
+/* Комментарий как свойство блока. */
+.comment-tools {
+  padding-top: 8px;
+  border-top: 1px solid var(--color-border);
+}
+
+.comment-add {
+  width: 100%;
+  font-size: 12px;
+}
+
+.comment-input {
+  width: 100%;
+  min-height: 64px;
+  padding: 6px 8px;
+  border: 1px solid var(--color-border);
+  border-radius: 5px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.35;
+  resize: vertical;
+  outline: none;
+}
+
+.comment-input:focus {
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
+}
+
 .text-tools-label {
   display: block;
   margin-bottom: 4px;
@@ -97,7 +128,6 @@
   align-items: flex-start;
   padding: 10px;
   border: 1px solid var(--color-danger-border);
-  border-left: 3px solid var(--color-danger-text);
   border-radius: var(--radius);
   background: var(--color-danger-bg);
   font-size: 13px;

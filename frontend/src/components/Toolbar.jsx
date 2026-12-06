@@ -34,13 +34,17 @@ const TOOL_GROUPS = [
       { type: 'process', label: 'Процесс' },
       { type: 'predefined', label: 'Предопределённый процесс' },
       { type: 'decision', label: 'Решение' },
+      { type: 'decision_multi', label: 'Множественное решение' },
       { type: 'loop_start', label: 'Начало цикла' },
       { type: 'loop_end', label: 'Конец цикла' },
     ],
   },
   {
     title: 'Специальные символы',
-    tools: [{ type: 'terminator', label: 'Терминатор' }],
+    tools: [
+      { type: 'terminator', label: 'Терминатор' },
+      { type: 'connector', label: 'Соединитель' },
+    ],
   },
 ]
 

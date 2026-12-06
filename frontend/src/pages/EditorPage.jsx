@@ -75,11 +75,13 @@ export default function EditorPage() {
             onNodeDragStop={editor.endInteraction}
             onSelectionDragStart={editor.beginInteraction}
             onSelectionDragStop={editor.endInteraction}
-            onNodesDelete={() => setTimeout(() => editor.commitHistory(), 0)}
+            onNodesDelete={editor.handleNodesDelete}
             onEdgesDelete={() => setTimeout(() => editor.commitHistory(), 0)}
             onEdgesChange={editor.onEdgesChange}
             onConnect={editor.onConnect}
             onReconnect={editor.onReconnect}
+            onReconnectStart={editor.onReconnectStart}
+            onReconnectEnd={editor.onReconnectEnd}
             edgesReconnectable
             reconnectRadius={14}
             isValidConnection={editor.isValidConnection}
@@ -114,6 +116,9 @@ export default function EditorPage() {
           onNodeClick={editor.focusNode}
           selectedNode={editor.selectedNode}
           onTextStyleChange={editor.setNodeTextStyle}
+          selectedComment={editor.selectedComment}
+          onAddComment={editor.addComment}
+          onCommentChange={editor.updateComment}
         />
       </Toolbar>
     </div>

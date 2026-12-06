@@ -3,7 +3,11 @@
 from typing import Any
 
 from .common import (
+    COMMENT,
+    CONNECTOR,
     DECISION,
+    DECISION_MULTI,
+    DECISION_PAIRS,
     END,
     INVALID_TERMINATOR,
     LOOP_TYPES,
@@ -28,15 +32,19 @@ from .common import (
 # пустой predefined получает ровно одну ошибку empty_node_label.
 # Терминатора в наборе нет намеренно: у него node_types хранит роль
 # (start/end/subroutine), а пустой терминатор ловит invalid_terminator.
-LABELED_TYPES = frozenset({"process", "decision", "data", PREDEFINED})
+LABELED_TYPES = frozenset(
+    {"process", "decision", DECISION_MULTI, "data", PREDEFINED, CONNECTOR}
+)
 
 # Названия блоков для текста ошибки.
 _TYPE_DISPLAY = {
     "process": "процесс",
     "decision": "решение",
+    DECISION_MULTI: "множественное решение",
     "data": "данные",
     PREDEFINED: "предопределённый процесс",
     TERMINATOR: "терминатор",
+    CONNECTOR: "соединитель",
 }
 
 
@@ -102,6 +110,18 @@ def _parse_edges(
         target = _edge_end(edge, "target")
         edge_id = _edge_id(edge)
 
+        # Связи комментария не участвуют в графе: он не блок алгоритма,
+        # поэтому его рёбра не влияют на степени, достижимость и циклы.
+        # Проверяем это до «висячих» рёбер: такая связь просто не считается.
+        if (
+            source is not None
+            and node_types.get(source) == COMMENT
+        ) or (
+            target is not None
+            and node_types.get(target) == COMMENT
+        ):
+            continue
+
         if source is None or target is None:
             errors.append(
                 _error(
@@ -145,6 +165,21 @@ def _validate_node_labels(
             continue
 
         node_type = node_types[node_id]
+
+        # У комментария своя ошибка: он не блок алгоритма, а пояснение,
+        # поэтому текст у него обязателен по другой причине.
+        if node_type == COMMENT:
+            if not _node_text(node):
+                errors.append(
+                    _error(
+                        "empty_comment_text",
+                        "Блок «Комментарий» не содержит текста. "
+                        "Напишите пояснение к блоку.",
+                        node_id,
+                    )
+                )
+            continue
+
         if node_type not in LABELED_TYPES:
             continue
 
@@ -216,6 +251,15 @@ def _validate_structure(
                     start,
                 )
             )
+        if len(outgoing[start]) != 1:
+            errors.append(
+                _error(
+                    "node_degree",
+                    "У блока «начало» должно быть ровно одно исходящее ребро, "
+                    f"а найдено {len(outgoing[start])}",
+                    start,
+                )
+            )
 
     for end in ends:
         if outgoing[end]:
@@ -226,14 +270,33 @@ def _validate_structure(
                     end,
                 )
             )
+        if len(incoming[end]) < 1:
+            errors.append(
+                _error(
+                    "node_degree",
+                    "У блока «конец» должно быть не меньше одного "
+                    "входящего ребра",
+                    end,
+                )
+            )
 
     for node_id in checked_ids:
         node_type = node_types[node_id]
 
+        # Комментарий и соединитель проверяются своими правилами.
+        if node_type in {COMMENT, CONNECTOR}:
+            continue
+
         if node_type == DECISION:
+            out_ok = len(outgoing[node_id]) == 2
+            out_required = "ровно две исходящие ветви"
+        elif node_type == DECISION_MULTI:
             out_ok = len(outgoing[node_id]) >= 2
             out_required = "не меньше двух исходящих ветвей"
         elif node_type in SINGLE_IN_SINGLE_OUT_TYPES:
+            out_ok = len(outgoing[node_id]) == 1
+            out_required = "ровно одно исходящее ребро"
+        elif node_type in LOOP_TYPES:
             out_ok = len(outgoing[node_id]) == 1
             out_required = "ровно одно исходящее ребро"
         else:
@@ -263,7 +326,7 @@ def _validate_structure(
             )
 
     for node_id in checked_ids:
-        if node_types[node_id] != DECISION:
+        if node_types[node_id] not in {DECISION, DECISION_MULTI}:
             continue
 
         in_count = len(ordinary_incoming[node_id])
@@ -278,42 +341,108 @@ def _validate_structure(
                 )
             )
 
+    # Границы подпрограммы — это терминаторы с именем. Один из пары открывает
+    # тело (0 входов, 1 выход), второй закрывает (1+ входов, 0 выходов).
+    # Терминатор с входами и выходами сразу роль границы не выполняет.
     for node_id in checked_ids:
-        if node_types[node_id] not in LOOP_TYPES:
+        if node_types[node_id] != SUBROUTINE:
             continue
 
-        in_count = len(ordinary_incoming[node_id])
+        in_count = len(incoming[node_id])
         out_count = len(outgoing[node_id])
 
-        if in_count < 1:
+        if in_count and out_count:
             errors.append(
                 _error(
                     "node_degree",
-                    "У границы цикла нет входящих связей, "
-                    "а должно быть не меньше одного",
+                    "У терминатора подпрограммы есть и входящие, и исходящие "
+                    "связи: граница подпрограммы либо открывает тело "
+                    "(0 входов, 1 выход), либо закрывает его "
+                    "(1+ входов, 0 выходов)",
                     node_id,
                 )
             )
-        if out_count != 1:
+        elif not in_count and not out_count:
             errors.append(
                 _error(
                     "node_degree",
-                    "У границы цикла должно быть ровно одно исходящее ребро, "
-                    f"а найдено {out_count}",
+                    "Терминатор подпрограммы ни с чем не соединён: "
+                    "у границы подпрограммы должна быть хотя бы одна связь",
+                    node_id,
+                )
+            )
+        elif not in_count and out_count != 1:
+            errors.append(
+                _error(
+                    "node_degree",
+                    "У начала подпрограммы должно быть ровно одно исходящее "
+                    f"ребро, а найдено {out_count}",
                     node_id,
                 )
             )
 
-    for source, target, edge in valid_edges:
-        if node_types[source] != DECISION:
-            continue
-        if not _edge_label(edge):
+    # Подписи ветвей. У обычного решения две ветви должны образовывать
+    # логическую пару («да»/«нет», «1»/«0», ...). У множественного решения
+    # подписи любые, лишь бы не повторялись.
+    decision_edges: dict[str, list[dict[str, Any]]] = {}
+    for source, _target, edge in valid_edges:
+        if node_types[source] in {DECISION, DECISION_MULTI}:
+            decision_edges.setdefault(source, []).append(edge)
+
+    for node_id, node_edges in decision_edges.items():
+        node_type = node_types[node_id]
+        display = _TYPE_DISPLAY.get(node_type, node_type)
+
+        seen_labels: set[str] = set()
+        labels: list[str] = []
+        duplicate = False
+        missing = False
+
+        for edge in node_edges:
+            label = _edge_label(edge)
+            if not label:
+                missing = True
+                errors.append(
+                    _error(
+                        "decision_label_missing",
+                        f"Ветвь блока «{display}» не подписана: укажите условие "
+                        "(например, «да» или «нет».)",
+                        _edge_id(edge),
+                    )
+                )
+                continue
+
+            # «Да» и «да  » — одна и та же подпись.
+            key = " ".join(label.split()).casefold()
+            labels.append(key)
+
+            if key in seen_labels and not duplicate:
+                duplicate = True
+                errors.append(
+                    _error(
+                        "duplicate_decision_label",
+                        f"У блока «{display}» повторяется подпись ветви "
+                        f"«{label}»: сделайте подписи разными",
+                        node_id,
+                    )
+                )
+            seen_labels.add(key)
+
+        # Пару проверяем только когда обе ветви подписаны и подписи разные:
+        # иначе пользователь получил бы две ошибки об одном и том же.
+        if (
+            node_type == DECISION
+            and len(node_edges) == 2
+            and not missing
+            and not duplicate
+            and frozenset(labels) not in DECISION_PAIRS
+        ):
             errors.append(
                 _error(
-                    "decision_label_missing",
-                    "Ветвь блока «решение» не подписана: укажите условие "
-                    "(например, «да» или «нет»)",
-                    _edge_id(edge),
+                    "invalid_decision_pair",
+                    "Подписи веток у блока «Решение» должны быть логической "
+                    "парой (например, «да» и «нет» или «1» и «0»).",
+                    node_id,
                 )
             )
 

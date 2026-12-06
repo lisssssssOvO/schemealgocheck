@@ -12,8 +12,17 @@ export default function ValidationPanel({
   onNodeClick,
   selectedNode = null,
   onTextStyleChange,
+  selectedComment = null,
+  onAddComment,
+  onCommentChange,
 }) {
   const hasResult = valid !== undefined && valid !== null
+  const selectedType = selectedNode?.data?.nodeType ?? selectedNode?.type
+  // Комментарий — свойство любого блока, кроме соединителя.
+  const canComment =
+    Boolean(selectedNode) &&
+    selectedType !== 'connector' &&
+    selectedType !== 'comment'
 
   return (
     <aside className="editor-results">
@@ -83,6 +92,30 @@ export default function ValidationPanel({
               ))}
             </div>
           </div>
+
+          {canComment && (
+            <div className="text-tools comment-tools">
+              <span className="text-tools-label">Комментарий</span>
+
+              {selectedComment ? (
+                <textarea
+                  className="comment-input"
+                  value={selectedComment.data?.label ?? ''}
+                  placeholder="Текст комментария к блоку"
+                  onChange={(event) => onCommentChange?.(event.target.value)}
+                  aria-label="Текст комментария"
+                />
+              ) : (
+                <button
+                  className="button button-secondary comment-add"
+                  type="button"
+                  onClick={onAddComment}
+                >
+                  Добавить комментарий
+                </button>
+              )}
+            </div>
+          )}
         </div>
       )}
 

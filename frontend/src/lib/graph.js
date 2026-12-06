@@ -11,11 +11,15 @@ export const DEFAULT_NODE_HEIGHT = 60
 
 const NODE_SIZES = {
   decision: { width: 150, height: 96 },
+  decision_multi: { width: 150, height: 96 },
   start: { width: 150, height: 64 },
   end: { width: 150, height: 64 },
   terminator: { width: 150, height: 64 },
   loop_start: { width: 150, height: 84 },
   loop_end: { width: 150, height: 84 },
+  // Круг должен быть круглым: одинаковые ширина и высота.
+  connector: { width: 64, height: 64 },
+  comment: { width: 200, height: 80 },
 }
 
 // размер блока по типу фигуры
@@ -30,6 +34,7 @@ const DEFAULT_LABELS = {
   start: 'Начало',
   end: 'Конец',
   terminator: '',
+  comment: '',
 }
 
 let nodeCounter = 0

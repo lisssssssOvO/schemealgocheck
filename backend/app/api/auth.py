@@ -26,15 +26,15 @@ async def register(
     payload: UserRegister,
     db: AsyncSession = Depends(get_db),
 ) -> dict[str, Any]:
-    existing = await db.scalar(select(User).where(User.login == payload.login))
+    existing = await db.scalar(select(User).where(User.login == payload.email))
     if existing is not None:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="Пользователь с таким логином уже существует",
+            detail="Пользователь с таким email уже существует",
         )
 
     user = User(
-        login=payload.login,
+        login=payload.email,
         password_hash=hash_password(payload.password),
     )
     db.add(user)
@@ -45,7 +45,7 @@ async def register(
         await db.rollback()
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="Пользователь с таким логином уже существует",
+            detail="Пользователь с таким email уже существует",
         ) from None
 
     await db.refresh(user)
@@ -62,7 +62,7 @@ async def login(
     payload: UserLogin,
     db: AsyncSession = Depends(get_db),
 ) -> TokenResponse:
-    user = await db.scalar(select(User).where(User.login == payload.login))
+    user = await db.scalar(select(User).where(User.login == payload.email))
 
     if user is None:
         # Проверяем пароль на фиктивном хеше: иначе по времени ответа видно, есть ли логин.

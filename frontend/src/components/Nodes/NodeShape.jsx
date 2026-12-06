@@ -18,6 +18,7 @@ function ShapeGeometry({ nodeType }) {
       return <polygon points="22,2 99,2 78,98 1,98" {...COMMON} />
 
     case 'decision':
+    case 'decision_multi':
       return <polygon points="50,1 99,50 50,99 1,50" {...COMMON} />
 
     case 'loop_start':
@@ -35,6 +36,21 @@ function ShapeGeometry({ nodeType }) {
         </>
       )
 
+    case 'connector':
+      return <circle cx="50" cy="50" r="48" {...COMMON} />
+
+    case 'comment':
+      // П-образная скобка: вертикаль на 30% ширины и две короткие
+      // горизонтали (примерно вдвое короче прежних). Пунктирной выноски
+      // здесь нет — соединение с блоком рисуется отдельно (CommentNode).
+      return (
+        <>
+          <line x1="30" y1="2" x2="30" y2="98" {...COMMON} />
+          <line x1="30" y1="2" x2="60" y2="2" {...COMMON} />
+          <line x1="30" y1="98" x2="60" y2="98" {...COMMON} />
+        </>
+      )
+
     default:
       return <rect x="0.75" y="0.75" width="98.5" height="98.5" {...COMMON} />
   }
@@ -44,6 +60,7 @@ function ShapeGeometry({ nodeType }) {
 export default function ShapeSvg({
   nodeType,
   className = 'gost-node-shape',
+  mirrored = false,
 }) {
   const geometry = ShapeGeometry({ nodeType })
 
@@ -58,7 +75,11 @@ export default function ShapeSvg({
       preserveAspectRatio="none"
       aria-hidden="true"
     >
-      {geometry}
+      {mirrored ? (
+        <g transform="translate(100 0) scale(-1 1)">{geometry}</g>
+      ) : (
+        geometry
+      )}
     </svg>
   )
 }

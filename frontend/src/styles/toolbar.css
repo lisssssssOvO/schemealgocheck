@@ -124,30 +124,44 @@
   pointer-events: none;
 }
 
-/* Терминатор. */
+/* Терминатор в панели: те же пропорции и скругление, что и на холсте.
+   На холсте блок 150×64 с радиусом 30 — это «почти пилюля» (0.47 высоты).
+   Повторяем это соотношение, а не абсолютные пиксели. */
+.tool-thumb--terminator {
+  min-height: 56px;
+}
+
 .tool-thumb-terminator {
   position: absolute;
-  inset: 6px 2px;
+  top: 6px;
+  bottom: 6px;
+  left: 4px;
+  right: 4px;
   border: 1.5px solid #334155;
-  border-radius: 20px;
+  /* Высота внутренней рамки 44px -> 0.47 * 44 ≈ 21px. */
+  border-radius: 21px;
+  background: #ffffff;
   pointer-events: none;
 }
 
 .tool-thumb:hover .tool-thumb-terminator {
-  border-color: var(--color-primary);
+  border-color: #334155;
 }
 
 /* Ромб. */
-.tool-thumb--decision .tool-thumb-label {
+.tool-thumb--decision .tool-thumb-label,
+.tool-thumb--decision_multi .tool-thumb-label {
   max-width: 72%;
   font-size: 11px;
 }
 
-.tool-thumb--decision {
+.tool-thumb--decision,
+.tool-thumb--decision_multi {
   min-height: 62px;
 }
 
 .tool-thumb--decision .tool-thumb-shape,
+.tool-thumb--decision_multi .tool-thumb-shape,
 .tool-thumb--loop_start .tool-thumb-shape,
 .tool-thumb--loop_end .tool-thumb-shape {
   left: 50%;
@@ -171,6 +185,42 @@
 .tool-thumb--predefined .tool-thumb-shape {
   inset: 4px 0;
   width: 100%;
+}
+
+/* Соединитель: маленький круг слева, подпись справа. */
+.tool-thumb--connector {
+  min-height: 52px;
+  justify-content: flex-start;
+  text-align: left;
+}
+
+.tool-thumb--connector .tool-thumb-shape {
+  top: 50%;
+  left: 10px;
+  width: 30px;
+  height: 30px;
+  transform: translateY(-50%);
+}
+
+.tool-thumb--connector .tool-thumb-label {
+  padding-left: 36px;
+}
+
+/* Комментарий: П-образная скобка на всю ширину миниатюры. */
+.tool-thumb--comment {
+  min-height: 56px;
+  justify-content: flex-start;
+  text-align: left;
+}
+
+.tool-thumb--comment .tool-thumb-shape {
+  left: 8%;
+  width: 84%;
+}
+
+.tool-thumb--comment .tool-thumb-label {
+  padding-left: 32%;
+  font-size: 11px;
 }
 
 .toolbar-hint {
